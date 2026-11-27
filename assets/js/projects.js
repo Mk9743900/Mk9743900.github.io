@@ -164,10 +164,12 @@ const PROJECTS = [
     highlight: "Voice + Face + Gesture HUD",
     tags: ["Python", "faster-whisper", "openWakeWord", "MediaPipe", "OpenCV", "Ollama", "Claude", "JS"],
     github: "",
-    githubLabel: "Private repo · Demo video",
+    githubLabel: "Private repo · Demo video placeholder",
     demo: "",
     image: "",
-    // TODO: place recorded clip at "assets/videos/jarvis.mp4" & still at "assets/images/projects/jarvis.webp"
+    // Drop your 5-10s Windows screen recording here and set video/poster below:
+    // video: "assets/videos/jarvis.mp4",
+    // poster: "assets/images/projects/jarvis.webp",
     poster: "",
     video: "",
     status: "Flagship",

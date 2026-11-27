@@ -528,6 +528,12 @@ function initModal() {
         : ''
     ].join('');
 
+    const modalMedia = p.video
+      ? `<div class="jarvis-media" style="margin:14px 0"><video autoplay muted loop playsinline ${p.poster ? `poster="${p.poster}"` : ''} src="${p.video}" aria-label="${p.title} demo video"></video></div>`
+      : p.showcase
+        ? `<div class="jarvis-media" style="margin:14px 0">${jarvisHudStandbyHTML(p)}</div>`
+        : '';
+
     content.innerHTML = `
       <div class="jarvis-hud__top" style="margin-bottom:10px">
         <span class="badge badge--accent">${p.category}</span>
@@ -535,6 +541,7 @@ function initModal() {
         ${p.highlight ? `<span class="badge badge--live">${p.highlight}</span>` : ''}
       </div>
       <h2 id="modal-title" style="margin:0 0 8px;font-family:var(--font-display)">${p.title}</h2>
+      ${modalMedia}
       <div class="modal__grid">
         <div class="modal__block"><h4>Problem</h4><p>${p.problem}</p></div>
         <div class="modal__block"><h4>Solution</h4><p>${p.solution}</p></div>
