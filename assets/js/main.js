@@ -4,93 +4,23 @@
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ─── WEB AUDIO SYNTHESIS ENGINE (Neoclassical Felt Piano + 3 Synth Packs + Custom MP3) ──
+// ─── WEB AUDIO SYNTHESIS ENGINE (Permanent Felt Piano + Scroll Whoosh + Clicker) ──
 const SoundFX = (() => {
   let ctx = null;
   let enabled = false;
   let padMaster = null;
-  let padOscs = [];
   let arpTimer = null;
   let customAudioEl = null;
   let lastWhooshAt = 0;
-  let profile = localStorage.getItem('portfolio_sound_pack') || 'neoclassical';
 
-  const PACKS = {
-    neoclassical: {
-      label: 'Felt Piano',
-      mode: 'piano',
-      // Expressive E-minor neoclassical progression (Em9 -> Cmaj7 -> Gmaj7 -> Dadd9/F#)
-      chords: [
-        [164.81, 246.94, 293.66, 369.99, 392.00, 369.99],
-        [130.81, 196.00, 246.94, 329.63, 392.00, 329.63],
-        [196.00, 293.66, 369.99, 493.88, 369.99, 293.66],
-        [185.00, 220.00, 293.66, 369.99, 440.00, 369.99]
-      ],
-      stepMs: 520,
-      clickFrom: 680,
-      clickTo: 290,
-      clickWave: 'sine',
-      clickMs: 0.026,
-      whooshFrom: 180,
-      whooshPeak: 640,
-      whooshTo: 210
-    },
-    telemetry: {
-      label: 'Telemetry',
-      mode: 'pad',
-      freqs: [130.81, 196.0, 293.66],
-      wave: 'sine',
-      filterHz: 380,
-      lfoHz: 0.16,
-      lfoDepth: 95,
-      padGain: 0.028,
-      clickFrom: 1180,
-      clickTo: 480,
-      clickWave: 'triangle',
-      clickMs: 0.024,
-      whooshFrom: 260,
-      whooshPeak: 860,
-      whooshTo: 290
-    },
-    jarvis: {
-      label: 'Jarvis HUD',
-      mode: 'pad',
-      freqs: [98.0, 146.83, 220.0],
-      wave: 'sawtooth',
-      filterHz: 290,
-      lfoHz: 0.28,
-      lfoDepth: 160,
-      padGain: 0.022,
-      clickFrom: 1620,
-      clickTo: 780,
-      clickWave: 'sine',
-      clickMs: 0.032,
-      whooshFrom: 180,
-      whooshPeak: 1480,
-      whooshTo: 210
-    },
-    lofi: {
-      label: 'Lo-Fi',
-      mode: 'pad',
-      freqs: [174.61, 220.0, 261.63, 329.63],
-      wave: 'triangle',
-      filterHz: 310,
-      lfoHz: 0.1,
-      lfoDepth: 70,
-      padGain: 0.026,
-      clickFrom: 420,
-      clickTo: 150,
-      clickWave: 'sine',
-      clickMs: 0.036,
-      whooshFrom: 140,
-      whooshPeak: 520,
-      whooshTo: 170
-    }
-  };
-
-  function getPack() {
-    return PACKS[profile] || PACKS.neoclassical;
-  }
+  // Expressive E-minor neoclassical progression (Em9 -> Cmaj7 -> Gmaj7 -> Dadd9/F#)
+  const CHORDS = [
+    [164.81, 246.94, 293.66, 369.99, 392.00, 369.99],
+    [130.81, 196.00, 246.94, 329.63, 392.00, 329.63],
+    [196.00, 293.66, 369.99, 493.88, 369.99, 293.66],
+    [185.00, 220.00, 293.66, 369.99, 440.00, 369.99]
+  ];
+  const STEP_MS = 520;
 
   function ensureContext() {
     if (!ctx) {
@@ -111,7 +41,6 @@ const SoundFX = (() => {
     const filter = audio.createBiquadFilter();
     const gain = audio.createGain();
 
-    // Soft felt-hammer piano blend
     osc1.type = 'sine';
     osc1.frequency.setValueAtTime(freq, now);
     osc2.type = 'triangle';
@@ -168,71 +97,35 @@ const SoundFX = (() => {
 
     const audio = ensureContext();
     if (!audio || padMaster) return;
-    const pack = getPack();
-
-    if (pack.mode === 'piano') {
-      padMaster = audio.createGain();
-      padMaster.gain.setValueAtTime(0.85, audio.currentTime);
-
-      // Subtle warm stereo-like echo feedback for felt-piano room decay
-      const delay = audio.createDelay();
-      delay.delayTime.setValueAtTime(0.32, audio.currentTime);
-      const fb = audio.createGain();
-      fb.gain.setValueAtTime(0.28, audio.currentTime);
-      const damp = audio.createBiquadFilter();
-      damp.type = 'lowpass';
-      damp.frequency.setValueAtTime(750, audio.currentTime);
-
-      padMaster.connect(audio.destination);
-      padMaster.connect(delay);
-      delay.connect(damp);
-      damp.connect(fb);
-      fb.connect(delay);
-      damp.connect(audio.destination);
-
-      let step = 0;
-      const playNext = () => {
-        if (!enabled || !padMaster) return;
-        const chordIdx = Math.floor(step / 6) % pack.chords.length;
-        const noteIdx = step % 6;
-        triggerPianoNote(audio, padMaster, pack.chords[chordIdx][noteIdx], noteIdx === 0);
-        step++;
-      };
-      playNext();
-      arpTimer = setInterval(playNext, pack.stepMs);
-      return;
-    }
 
     padMaster = audio.createGain();
-    padMaster.gain.setValueAtTime(0.0001, audio.currentTime);
-    padMaster.gain.exponentialRampToValueAtTime(pack.padGain, audio.currentTime + 1.1);
+    padMaster.gain.setValueAtTime(0.85, audio.currentTime);
 
-    const filter = audio.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(pack.filterHz, audio.currentTime);
+    const delay = audio.createDelay();
+    delay.delayTime.setValueAtTime(0.32, audio.currentTime);
+    const fb = audio.createGain();
+    fb.gain.setValueAtTime(0.28, audio.currentTime);
+    const damp = audio.createBiquadFilter();
+    damp.type = 'lowpass';
+    damp.frequency.setValueAtTime(750, audio.currentTime);
 
-    padOscs = [];
-    pack.freqs.forEach((freq, idx) => {
-      const osc = audio.createOscillator();
-      osc.type = idx === 0 ? 'sine' : pack.wave;
-      osc.frequency.setValueAtTime(freq, audio.currentTime);
-      osc.detune.setValueAtTime((idx - 1) * 4, audio.currentTime);
-      osc.connect(filter);
-      osc.start();
-      padOscs.push(osc);
-    });
-
-    const lfo = audio.createOscillator();
-    const lfoGain = audio.createGain();
-    lfo.frequency.setValueAtTime(pack.lfoHz, audio.currentTime);
-    lfoGain.gain.setValueAtTime(pack.lfoDepth, audio.currentTime);
-    lfo.connect(lfoGain);
-    lfoGain.connect(filter.frequency);
-    lfo.start();
-    padOscs.push(lfo);
-
-    filter.connect(padMaster);
     padMaster.connect(audio.destination);
+    padMaster.connect(delay);
+    delay.connect(damp);
+    damp.connect(fb);
+    fb.connect(delay);
+    damp.connect(audio.destination);
+
+    let step = 0;
+    const playNext = () => {
+      if (!enabled || !padMaster) return;
+      const chordIdx = Math.floor(step / 6) % CHORDS.length;
+      const noteIdx = step % 6;
+      triggerPianoNote(audio, padMaster, CHORDS[chordIdx][noteIdx], noteIdx === 0);
+      step++;
+    };
+    playNext();
+    arpTimer = setInterval(playNext, STEP_MS);
   }
 
   function stopAmbientPad() {
@@ -243,16 +136,11 @@ const SoundFX = (() => {
     }
     if (!ctx || !padMaster) return;
     const node = padMaster;
-    const oscs = padOscs;
     padMaster = null;
-    padOscs = [];
     try {
       node.gain.setValueAtTime(Math.max(node.gain.value, 0.0001), ctx.currentTime);
       node.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
-      setTimeout(() => {
-        oscs.forEach(o => { try { o.stop(); } catch (_) {} });
-        node.disconnect();
-      }, 280);
+      setTimeout(() => node.disconnect(), 280);
     } catch (_) {}
   }
 
@@ -261,21 +149,20 @@ const SoundFX = (() => {
     const audio = ensureContext();
     if (!audio) return;
     const now = audio.currentTime;
-    const pack = getPack();
 
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.type = pack.clickWave;
-    osc.frequency.setValueAtTime(pack.clickFrom, now);
-    osc.frequency.exponentialRampToValueAtTime(pack.clickTo, now + pack.clickMs);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(290, now + 0.026);
 
     gain.gain.setValueAtTime(0.085, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + pack.clickMs + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.034);
 
     osc.connect(gain);
     gain.connect(audio.destination);
     osc.start(now);
-    osc.stop(now + pack.clickMs + 0.012);
+    osc.stop(now + 0.038);
   }
 
   function playWhoosh(intensity = 0.6) {
@@ -287,7 +174,6 @@ const SoundFX = (() => {
     const audio = ensureContext();
     if (!audio) return;
     const now = audio.currentTime;
-    const pack = getPack();
     const duration = 0.26;
     const bufferSize = Math.floor(audio.sampleRate * duration);
     const buffer = audio.createBuffer(1, bufferSize, audio.sampleRate);
@@ -302,9 +188,9 @@ const SoundFX = (() => {
     const filter = audio.createBiquadFilter();
     filter.type = 'bandpass';
     filter.Q.setValueAtTime(2.4, now);
-    filter.frequency.setValueAtTime(pack.whooshFrom, now);
-    filter.frequency.exponentialRampToValueAtTime(pack.whooshPeak, now + duration * 0.45);
-    filter.frequency.exponentialRampToValueAtTime(pack.whooshTo, now + duration);
+    filter.frequency.setValueAtTime(180, now);
+    filter.frequency.exponentialRampToValueAtTime(640, now + duration * 0.45);
+    filter.frequency.exponentialRampToValueAtTime(210, now + duration);
 
     const gain = audio.createGain();
     const peak = Math.min(0.06, 0.025 + intensity * 0.035);
@@ -316,21 +202,6 @@ const SoundFX = (() => {
     filter.connect(gain);
     gain.connect(audio.destination);
     noise.start(now);
-  }
-
-  function setProfile(nextPack) {
-    if (!PACKS[nextPack]) return;
-    profile = nextPack;
-    localStorage.setItem('portfolio_sound_pack', profile);
-    const selectEl = document.getElementById('sound-pack');
-    if (selectEl) selectEl.value = profile;
-    if (enabled) {
-      stopAmbientPad();
-      setTimeout(() => {
-        if (enabled) startAmbientPad();
-      }, 300);
-      playClick();
-    }
   }
 
   function setEnabled(nextState) {
@@ -358,11 +229,7 @@ const SoundFX = (() => {
     return enabled;
   }
 
-  function getProfile() {
-    return profile;
-  }
-
-  return { setEnabled, isEnabled, setProfile, getProfile, playClick, playWhoosh };
+  return { setEnabled, isEnabled, playClick, playWhoosh };
 })();
 
 // ─── BOOTSTRAP ─────────────────────────────────────────────────────────────
@@ -436,18 +303,10 @@ function setHrefAll(sel, val) {
 function initSoundControls() {
   const toggleBtn = document.getElementById('sound-toggle');
   const heroNudge = document.getElementById('hero-sound-nudge');
-  const packSelect = document.getElementById('sound-pack');
 
   const toggleHandler = () => SoundFX.setEnabled(!SoundFX.isEnabled());
   if (toggleBtn) toggleBtn.addEventListener('click', toggleHandler);
   if (heroNudge) heroNudge.addEventListener('click', toggleHandler);
-  if (packSelect) {
-    packSelect.value = SoundFX.getProfile();
-    packSelect.addEventListener('change', (e) => {
-      SoundFX.setProfile(e.target.value);
-      if (!SoundFX.isEnabled()) SoundFX.setEnabled(true);
-    });
-  }
 
   document.addEventListener('click', (e) => {
     const target = e.target.closest('a, button, .project-card, [data-sfx="click"]');

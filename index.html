@@ -54,25 +54,17 @@
       </nav>
 
       <div class="header__controls">
-        <div class="sound-control-group">
-          <button id="sound-toggle"
-                  class="ctrl-btn ctrl-btn--sound"
-                  type="button"
-                  aria-pressed="false"
-                  aria-label="Toggle interactive sound effects and ambient audio"
-                  title="Toggle scroll & click audio">
-            <span class="eq-bars" aria-hidden="true">
-              <span></span><span></span><span></span><span></span>
-            </span>
-            <span id="sound-label">Audio Off</span>
-          </button>
-          <select id="sound-pack" class="sound-pack-select" aria-label="Select sound profile" title="Choose audio vibe">
-            <option value="neoclassical">Felt Piano</option>
-            <option value="telemetry">Telemetry</option>
-            <option value="jarvis">Jarvis HUD</option>
-            <option value="lofi">Lo-Fi</option>
-          </select>
-        </div>
+        <button id="sound-toggle"
+                class="ctrl-btn ctrl-btn--sound"
+                type="button"
+                aria-pressed="false"
+                aria-label="Toggle interactive sound effects and Felt Piano audio"
+                title="Toggle Felt Piano, scroll & click audio">
+          <span class="eq-bars" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </span>
+          <span id="sound-label">Audio Off</span>
+        </button>
 
         <button id="theme-toggle"
                 class="ctrl-btn ctrl-btn--icon"

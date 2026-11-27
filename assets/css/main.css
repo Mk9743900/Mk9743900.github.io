@@ -303,50 +303,6 @@ body.cursor-hover #cursor-ring {
   gap: 10px;
 }
 
-.sound-control-group {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.sound-control-group .ctrl-btn--sound {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.sound-pack-select {
-  height: 38px;
-  line-height: 38px;
-  border: 0;
-  border-left: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 0.76rem;
-  font-weight: 600;
-  padding: 0 10px 0 8px;
-  margin: 0;
-  cursor: pointer;
-  outline: none;
-  display: inline-block;
-  vertical-align: middle;
-}
-
-.sound-pack-select option {
-  background: var(--bg-card-solid);
-  color: var(--text);
-}
-
-@media (max-width: 520px) {
-  .sound-pack-select {
-    display: none;
-  }
-}
-
 .ctrl-btn {
   display: inline-flex;
   align-items: center;
