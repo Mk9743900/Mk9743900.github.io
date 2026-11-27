@@ -4,19 +4,41 @@
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ─── WEB AUDIO SYNTHESIS ENGINE (3 Selectable Sound Profiles) ─────────────
+// ─── WEB AUDIO SYNTHESIS ENGINE (Neoclassical Felt Piano + 3 Synth Packs + Custom MP3) ──
 const SoundFX = (() => {
   let ctx = null;
   let enabled = false;
   let padMaster = null;
   let padOscs = [];
+  let arpTimer = null;
+  let customAudioEl = null;
   let lastWhooshAt = 0;
-  let profile = localStorage.getItem('portfolio_sound_pack') || 'telemetry';
+  let profile = localStorage.getItem('portfolio_sound_pack') || 'neoclassical';
 
   const PACKS = {
+    neoclassical: {
+      label: 'Felt Piano',
+      mode: 'piano',
+      // Expressive E-minor neoclassical progression (Em9 -> Cmaj7 -> Gmaj7 -> Dadd9/F#)
+      chords: [
+        [164.81, 246.94, 293.66, 369.99, 392.00, 369.99],
+        [130.81, 196.00, 246.94, 329.63, 392.00, 329.63],
+        [196.00, 293.66, 369.99, 493.88, 369.99, 293.66],
+        [185.00, 220.00, 293.66, 369.99, 440.00, 369.99]
+      ],
+      stepMs: 520,
+      clickFrom: 680,
+      clickTo: 290,
+      clickWave: 'sine',
+      clickMs: 0.026,
+      whooshFrom: 180,
+      whooshPeak: 640,
+      whooshTo: 210
+    },
     telemetry: {
       label: 'Telemetry',
-      freqs: [130.81, 196.0, 293.66], // C3, G3, D4 clean glass fifths
+      mode: 'pad',
+      freqs: [130.81, 196.0, 293.66],
       wave: 'sine',
       filterHz: 380,
       lfoHz: 0.16,
@@ -32,7 +54,8 @@ const SoundFX = (() => {
     },
     jarvis: {
       label: 'Jarvis HUD',
-      freqs: [98.0, 146.83, 220.0], // G2, D3, A3 sci-fi reactor
+      mode: 'pad',
+      freqs: [98.0, 146.83, 220.0],
       wave: 'sawtooth',
       filterHz: 290,
       lfoHz: 0.28,
@@ -48,7 +71,8 @@ const SoundFX = (() => {
     },
     lofi: {
       label: 'Lo-Fi',
-      freqs: [174.61, 220.0, 261.63, 329.63], // Fmaj7 warm chord pad
+      mode: 'pad',
+      freqs: [174.61, 220.0, 261.63, 329.63],
       wave: 'triangle',
       filterHz: 310,
       lfoHz: 0.1,
@@ -65,7 +89,7 @@ const SoundFX = (() => {
   };
 
   function getPack() {
-    return PACKS[profile] || PACKS.telemetry;
+    return PACKS[profile] || PACKS.neoclassical;
   }
 
   function ensureContext() {
@@ -80,10 +104,104 @@ const SoundFX = (() => {
     return ctx;
   }
 
-  function startAmbientPad() {
+  function triggerPianoNote(audio, dest, freq, isBass) {
+    const now = audio.currentTime;
+    const osc1 = audio.createOscillator();
+    const osc2 = audio.createOscillator();
+    const filter = audio.createBiquadFilter();
+    const gain = audio.createGain();
+
+    // Soft felt-hammer piano blend
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2, now);
+
+    const osc2Gain = audio.createGain();
+    osc2Gain.gain.setValueAtTime(0.14, now);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(isBass ? 620 : 1050, now);
+    filter.frequency.exponentialRampToValueAtTime(340, now + 1.8);
+
+    const peak = isBass ? 0.055 : 0.038;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.022);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.3);
+
+    osc1.connect(filter);
+    osc2.connect(osc2Gain);
+    osc2Gain.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 2.4);
+    osc2.stop(now + 2.4);
+  }
+
+  function startCustomTrack() {
+    const src = typeof PROFILE !== 'undefined' && PROFILE.bgAudio ? PROFILE.bgAudio.trim() : '';
+    if (!src) return false;
+
+    if (!customAudioEl) {
+      customAudioEl = new Audio(src);
+      customAudioEl.loop = true;
+      customAudioEl.volume = 0.25;
+      customAudioEl.addEventListener('error', () => {
+        customAudioEl = null;
+        if (enabled) startAmbientPad(true);
+      }, { once: true });
+    }
+    customAudioEl.play().catch(() => {});
+    return true;
+  }
+
+  function stopCustomTrack() {
+    if (!customAudioEl) return;
+    customAudioEl.pause();
+  }
+
+  function startAmbientPad(skipCustom = false) {
+    if (!skipCustom && startCustomTrack()) return;
+
     const audio = ensureContext();
     if (!audio || padMaster) return;
     const pack = getPack();
+
+    if (pack.mode === 'piano') {
+      padMaster = audio.createGain();
+      padMaster.gain.setValueAtTime(0.85, audio.currentTime);
+
+      // Subtle warm stereo-like echo feedback for felt-piano room decay
+      const delay = audio.createDelay();
+      delay.delayTime.setValueAtTime(0.32, audio.currentTime);
+      const fb = audio.createGain();
+      fb.gain.setValueAtTime(0.28, audio.currentTime);
+      const damp = audio.createBiquadFilter();
+      damp.type = 'lowpass';
+      damp.frequency.setValueAtTime(750, audio.currentTime);
+
+      padMaster.connect(audio.destination);
+      padMaster.connect(delay);
+      delay.connect(damp);
+      damp.connect(fb);
+      fb.connect(delay);
+      damp.connect(audio.destination);
+
+      let step = 0;
+      const playNext = () => {
+        if (!enabled || !padMaster) return;
+        const chordIdx = Math.floor(step / 6) % pack.chords.length;
+        const noteIdx = step % 6;
+        triggerPianoNote(audio, padMaster, pack.chords[chordIdx][noteIdx], noteIdx === 0);
+        step++;
+      };
+      playNext();
+      arpTimer = setInterval(playNext, pack.stepMs);
+      return;
+    }
 
     padMaster = audio.createGain();
     padMaster.gain.setValueAtTime(0.0001, audio.currentTime);
@@ -118,6 +236,11 @@ const SoundFX = (() => {
   }
 
   function stopAmbientPad() {
+    stopCustomTrack();
+    if (arpTimer) {
+      clearInterval(arpTimer);
+      arpTimer = null;
+    }
     if (!ctx || !padMaster) return;
     const node = padMaster;
     const oscs = padOscs;

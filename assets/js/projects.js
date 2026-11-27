@@ -21,6 +21,8 @@ const PROFILE = {
   github: "https://github.com/Mk9743900",
   linkedin: "https://www.linkedin.com/in/mohammed-israhar-694a7b1b0",
   resume: "assets/docs/resume.pdf",
+  // Optional: drop your own licensed MP3 in assets/audio/bg-music.mp3 and set path below
+  bgAudio: "",
   availability: "Available for freelance projects",
   replyTime: "I reply within 24 hours.",
   bio: "Data analyst with experience at Meesho, MFHIT Solutions, and Infosys. Before writing a single line of code, I ask: \"Does this actually help the business?\" Alongside analytics and BI dashboards, I build custom AI tools and automation systems.",
