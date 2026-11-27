@@ -320,6 +320,7 @@ body.cursor-hover #cursor-ring {
 
 .sound-pack-select {
   height: 38px;
+  line-height: 38px;
   border: 0;
   border-left: 1px solid var(--border);
   background: transparent;
@@ -327,8 +328,11 @@ body.cursor-hover #cursor-ring {
   font-size: 0.76rem;
   font-weight: 600;
   padding: 0 10px 0 8px;
+  margin: 0;
   cursor: pointer;
   outline: none;
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .sound-pack-select option {
