@@ -258,12 +258,13 @@ body.cursor-hover #cursor-ring {
   font-size: 1rem;
 }
 
-.brand__dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 14px var(--accent);
+.brand__logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 0 14px var(--accent-glow);
 }
 
 .nav {
@@ -905,7 +906,7 @@ body.cursor-hover #cursor-ring {
   margin-bottom: 36px;
 }
 
-.jarvis-hud {
+.project-card.jarvis-hud {
   position: relative;
   display: grid;
   grid-template-columns: 1.15fr 1fr;
@@ -918,7 +919,15 @@ body.cursor-hover #cursor-ring {
   border: 1px solid rgba(0, 229, 255, 0.32);
   box-shadow: 0 24px 60px -24px rgba(0, 229, 255, 0.25);
   overflow: hidden;
-  color: #f1f5f9;
+  color: var(--text);
+}
+
+[data-theme="light"] .project-card.jarvis-hud {
+  background:
+    radial-gradient(circle at 85% 20%, rgba(2, 132, 199, 0.1), transparent 55%),
+    linear-gradient(145deg, #ffffff, #f0f9ff);
+  border-color: var(--border-strong);
+  box-shadow: 0 20px 48px -24px rgba(2, 132, 199, 0.22);
 }
 
 .jarvis-hud__corner {
@@ -1069,6 +1078,21 @@ body.cursor-hover #cursor-ring {
   background: rgba(16, 185, 129, 0.1);
 }
 
+[data-theme="light"] .badge {
+  background: rgba(15, 23, 42, 0.05);
+  color: var(--text);
+}
+
+[data-theme="light"] .badge--accent {
+  color: #0369a1;
+  background: rgba(2, 132, 199, 0.12);
+}
+
+[data-theme="light"] .badge--live {
+  color: #047857;
+  background: rgba(5, 150, 105, 0.12);
+}
+
 .jarvis-title {
   margin: 0;
   font-family: var(--font-display);
@@ -1078,7 +1102,7 @@ body.cursor-hover #cursor-ring {
 
 .jarvis-desc {
   margin: 0;
-  color: #cbd5e1;
+  color: var(--text-muted);
   font-size: 0.96rem;
 }
 
@@ -1093,13 +1117,14 @@ body.cursor-hover #cursor-ring {
 .jarvis-spec {
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
 }
 
 .jarvis-spec strong {
   display: block;
-  color: #00e5ff;
+  color: var(--accent);
   margin-bottom: 2px;
 }
 
