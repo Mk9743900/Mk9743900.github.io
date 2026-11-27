@@ -1,370 +1,1008 @@
-// ============================================================
-//  MAIN.JS — Core rendering & interaction logic
-//  You do NOT need to edit this file to add projects/skills.
-//  Edit projects.js instead.
-// ============================================================
+// ============================================================================
+//  MAIN.JS — Rendering, Motion Graphics, Lazy Video & Web Audio Engine
+// ============================================================================
 
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ─── WEB AUDIO SYNTHESIS ENGINE (Ambient Pad + Scroll Whoosh + Clicker) ────
+const SoundFX = (() => {
+  let ctx = null;
+  let enabled = false;
+  let padMaster = null;
+  let lastWhooshAt = 0;
+
+  function ensureContext() {
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      ctx = new AudioCtx();
+    }
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function startAmbientPad() {
+    const audio = ensureContext();
+    if (!audio || padMaster) return;
+
+    padMaster = audio.createGain();
+    padMaster.gain.setValueAtTime(0.0001, audio.currentTime);
+    padMaster.gain.exponentialRampToValueAtTime(0.032, audio.currentTime + 1.4);
+
+    const filter = audio.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(340, audio.currentTime);
+
+    // Warm futuristic root + fifth harmonic drone
+    [110, 164.81, 220.4].forEach((freq, idx) => {
+      const osc = audio.createOscillator();
+      osc.type = idx === 1 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, audio.currentTime);
+      osc.connect(filter);
+      osc.start();
+    });
+
+    // Subtle LFO shimmer on filter cutoff
+    const lfo = audio.createOscillator();
+    const lfoGain = audio.createGain();
+    lfo.frequency.setValueAtTime(0.14, audio.currentTime);
+    lfoGain.gain.setValueAtTime(110, audio.currentTime);
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+    lfo.start();
+
+    filter.connect(padMaster);
+    padMaster.connect(audio.destination);
+  }
+
+  function stopAmbientPad() {
+    if (!ctx || !padMaster) return;
+    const node = padMaster;
+    padMaster = null;
+    try {
+      node.gain.setValueAtTime(Math.max(node.gain.value, 0.0001), ctx.currentTime);
+      node.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+      setTimeout(() => node.disconnect(), 400);
+    } catch (_) {}
+  }
+
+  function playClick() {
+    if (!enabled) return;
+    const audio = ensureContext();
+    if (!audio) return;
+    const now = audio.currentTime;
+
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1350, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.028);
+
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.start(now);
+    osc.stop(now + 0.035);
+  }
+
+  function playWhoosh(intensity = 0.6) {
+    if (!enabled || prefersReducedMotion) return;
+    const nowMs = performance.now();
+    if (nowMs - lastWhooshAt < 520) return;
+    lastWhooshAt = nowMs;
+
+    const audio = ensureContext();
+    if (!audio) return;
+    const now = audio.currentTime;
+    const duration = 0.26;
+    const bufferSize = Math.floor(audio.sampleRate * duration);
+    const buffer = audio.createBuffer(1, bufferSize, audio.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+
+    const noise = audio.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audio.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(2.2, now);
+    filter.frequency.setValueAtTime(220, now);
+    filter.frequency.exponentialRampToValueAtTime(980, now + duration * 0.45);
+    filter.frequency.exponentialRampToValueAtTime(260, now + duration);
+
+    const gain = audio.createGain();
+    const peak = Math.min(0.06, 0.025 + intensity * 0.035);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(peak, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audio.destination);
+    noise.start(now);
+  }
+
+  function setEnabled(nextState) {
+    enabled = nextState;
+    const toggleBtn = document.getElementById('sound-toggle');
+    const toggleLbl = document.getElementById('sound-label');
+    const heroBtn = document.getElementById('hero-sound-nudge-text');
+
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('is-on', enabled);
+      toggleBtn.setAttribute('aria-pressed', String(enabled));
+    }
+    if (toggleLbl) toggleLbl.textContent = enabled ? 'Audio On' : 'Audio Off';
+    if (heroBtn) heroBtn.textContent = enabled ? 'Interactive Audio Active' : 'Enable Interactive Audio';
+
+    if (enabled) {
+      startAmbientPad();
+      playClick();
+    } else {
+      stopAmbientPad();
+    }
+  }
+
+  function isEnabled() {
+    return enabled;
+  }
+
+  return { setEnabled, isEnabled, playClick, playWhoosh };
+})();
+
+// ─── BOOTSTRAP ─────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+  initTheme();
   injectProfile();
+  renderImpactCounters();
   renderProjects();
+  renderServices();
+  renderExperience();
   renderSkills();
-  initParticles();
-  initTypingEffect();
-  initScrollReveal();
-  initCustomCursor();
-  initNavScroll();
-  initProjectFilters();
+
+  initSoundControls();
+  initProjectSearchAndFilters();
+  initModal();
+  initCopyEmail();
   initMobileMenu();
+  initTypingEffect();
+  initCustomCursor();
+  initMagneticButtons();
+  initHeroCanvas();
+  initScrollAndMotion();
+  initLazyVideos();
+
+  const yearEl = document.getElementById('footer-year');
+  if (yearEl) yearEl.textContent = new Date().getFullYear();
 });
 
+// ─── THEME TOGGLE ──────────────────────────────────────────────────────────
+function initTheme() {
+  const saved = localStorage.getItem('portfolio_theme');
+  if (saved === 'light' || saved === 'dark') {
+    document.documentElement.setAttribute('data-theme', saved);
+  }
+  const btn = document.getElementById('theme-toggle');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const current = document.documentElement.getAttribute('data-theme') || 'dark';
+    const next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('portfolio_theme', next);
+  });
+}
 
-// ─── INJECT PROFILE DATA ────────────────────────────────────
+// ─── PROFILE DATA INJECTION ────────────────────────────────────────────────
 function injectProfile() {
   document.title = `${PROFILE.name} · ${PROFILE.role}`;
-  setTextAll('[data-profile="name"]',     PROFILE.name);
-  setTextAll('[data-profile="role"]',     PROFILE.role);
-  setTextAll('[data-profile="tagline"]',  PROFILE.tagline);
+  setTextAll('[data-profile="name"]', PROFILE.name);
+  setTextAll('[data-profile="role"]', PROFILE.role);
   setTextAll('[data-profile="location"]', PROFILE.location);
-  setTextAll('[data-profile="bio"]',      PROFILE.bio);
-
-  setHrefAll('[data-profile="github"]',   PROFILE.github);
-  setHrefAll('[data-profile="linkedin"]', PROFILE.linkedin);
-  setHrefAll('[data-profile="resume"]',   PROFILE.resume);
-  setHrefAll('[data-profile="email"]',    `mailto:${PROFILE.email}`);
+  setTextAll('[data-profile="availability"]', PROFILE.availability);
+  setTextAll('[data-profile="replyTime"]', PROFILE.replyTime);
+  setTextAll('[data-profile="bio"]', PROFILE.bio);
+  setTextAll('[data-profile="backgroundNote"]', PROFILE.backgroundNote);
   setTextAll('[data-profile="email-text"]', PROFILE.email);
+
+  setHrefAll('[data-profile="github"]', PROFILE.github);
+  setHrefAll('[data-profile="linkedin"]', PROFILE.linkedin);
+  setHrefAll('[data-profile="resume"]', PROFILE.resume);
+  setHrefAll('[data-profile="email"]', `mailto:${PROFILE.email}`);
 }
 
-function setTextAll(selector, value) {
-  document.querySelectorAll(selector).forEach(el => el.textContent = value);
+function setTextAll(sel, val) {
+  document.querySelectorAll(sel).forEach(el => { el.textContent = val; });
 }
-function setHrefAll(selector, value) {
-  document.querySelectorAll(selector).forEach(el => el.href = value);
+function setHrefAll(sel, val) {
+  document.querySelectorAll(sel).forEach(el => { el.href = val; });
 }
 
+// ─── SOUND CONTROLS ────────────────────────────────────────────────────────
+function initSoundControls() {
+  const toggleBtn = document.getElementById('sound-toggle');
+  const heroNudge = document.getElementById('hero-sound-nudge');
 
-// ─── RENDER PROJECTS ────────────────────────────────────────
+  const toggleHandler = () => SoundFX.setEnabled(!SoundFX.isEnabled());
+  if (toggleBtn) toggleBtn.addEventListener('click', toggleHandler);
+  if (heroNudge) heroNudge.addEventListener('click', toggleHandler);
+
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('a, button, .project-card, [data-sfx="click"]');
+    if (!target || target.id === 'sound-toggle' || target.id === 'hero-sound-nudge') return;
+    SoundFX.playClick();
+  });
+}
+
+// ─── RENDER IMPACT COUNTERS ────────────────────────────────────────────────
+function renderImpactCounters() {
+  const root = document.getElementById('impact-counters');
+  if (!root || !Array.isArray(IMPACT_COUNTERS)) return;
+
+  root.innerHTML = IMPACT_COUNTERS.map(item => {
+    let initialDisplay = '';
+    if (item.type === 'range') {
+      initialDisplay = `<span class="counter-from">${item.from}${item.suffix}</span> → <span class="accent-num counter-to">${item.to}${item.suffix}</span>`;
+    } else if (item.type === 'decimal') {
+      initialDisplay = `<span class="accent-num counter-single">${item.value.toFixed(item.decimals)}</span>`;
+    } else {
+      initialDisplay = `<span class="accent-num counter-single">${item.value.toLocaleString()}${item.suffix}</span>`;
+    }
+
+    return `
+      <article class="impact-card" data-counter-id="${item.id}">
+        <div class="impact-card__val">${initialDisplay}</div>
+        <div class="impact-card__label">${item.label}</div>
+        <div class="impact-card__detail">${item.detail}</div>
+      </article>`;
+  }).join('');
+}
+
+// ─── RENDER PROJECTS ───────────────────────────────────────────────────────
 function renderProjects() {
+  const jarvisSlot = document.getElementById('jarvis-showcase');
   const featuredGrid = document.getElementById('featured-projects');
-  const regularGrid  = document.getElementById('regular-projects');
-
-  const featured = PROJECTS.filter(p => p.featured);
-  const regular  = PROJECTS.filter(p => !p.featured);
-
-  featuredGrid.innerHTML = featured.map(projectCardHTML).join('');
-  regularGrid.innerHTML  = regular.map(projectCardHTML).join('');
-
-  // Update project count badge
+  const regularGrid = document.getElementById('regular-projects');
   const countEl = document.getElementById('project-count');
+  if (!featuredGrid || !regularGrid) return;
+
+  const showcase = PROJECTS.find(p => p.showcase);
+  const featured = PROJECTS.filter(p => p.featured && !p.showcase);
+  const regular = PROJECTS.filter(p => !p.featured && !p.showcase);
+
+  if (jarvisSlot && showcase) {
+    jarvisSlot.innerHTML = jarvisShowcaseHTML(showcase);
+  }
+  featuredGrid.innerHTML = featured.map(projectCardHTML).join('');
+  regularGrid.innerHTML = regular.map(projectCardHTML).join('');
+
   if (countEl) countEl.textContent = PROJECTS.length;
+
+  bindCardMediaFallbacks();
+  initCardTilt();
 }
 
-function projectCardHTML(p) {
-  const demoBtn = p.demo
-    ? `<a href="${p.demo}" target="_blank" rel="noopener" class="btn-link btn-demo">
-         Live Demo <span>↗</span>
-       </a>`
-    : '';
+function jarvisShowcaseHTML(p) {
+  const media = p.video
+    ? `<video class="lazy-video" muted loop playsinline preload="none" ${p.poster ? `poster="${p.poster}"` : ''} data-src="${p.video}" aria-label="${p.title} demo video"></video>`
+    : p.poster || p.image
+      ? `<img src="${p.poster || p.image}" alt="${p.title} preview" loading="lazy" />`
+      : jarvisHudStandbyHTML(p);
 
-  const imgBlock = p.image
-    ? `<div class="card__image">
-         <img src="${p.image}" alt="${p.title}" loading="lazy">
-       </div>`
-    : `<div class="card__image card__image--placeholder">
-         <div class="placeholder-icon">${categoryIcon(p.category)}</div>
-       </div>`;
+  const linkHtml = p.github
+    ? `<a href="${p.github}" target="_blank" rel="noopener" class="btn btn--primary btn--sm" data-stop-modal>GitHub ↗</a>`
+    : `<span class="badge badge--accent">${p.githubLabel || 'Private repo · Demo video'}</span>`;
 
   return `
-    <article class="project-card reveal" data-category="${p.category}" data-id="${p.id}">
-      ${imgBlock}
-      <div class="card__body">
-        <div class="card__meta">
-          <span class="card__category">${p.category}</span>
-          <span class="card__year">${p.year}</span>
+    <article class="jarvis-hud project-card" data-id="${p.id}" data-category="${p.category}" data-search="${escapeAttr(searchBlob(p))}" tabindex="0" role="button" aria-label="Open case study for ${escapeAttr(p.title)}">
+      <span class="jarvis-hud__corner jarvis-hud__corner--tl" aria-hidden="true"></span>
+      <span class="jarvis-hud__corner jarvis-hud__corner--tr" aria-hidden="true"></span>
+      <span class="jarvis-hud__corner jarvis-hud__corner--bl" aria-hidden="true"></span>
+      <span class="jarvis-hud__corner jarvis-hud__corner--br" aria-hidden="true"></span>
+
+      <div class="jarvis-media" data-media-wrap>
+        ${media}
+      </div>
+
+      <div class="jarvis-body">
+        <div class="jarvis-hud__top">
+          <span class="badge badge--accent">FLAGSHIP BUILD · ${p.year}</span>
+          <span class="badge badge--live">${p.category}</span>
+          <span class="badge">${p.highlight}</span>
         </div>
-        <h3 class="card__title">${p.title}</h3>
-        <p class="card__problem">${p.problem}</p>
-        <p class="card__outcome">✅ ${p.outcome}</p>
-        <div class="card__tags">
+
+        <h3 class="jarvis-title">${p.title}</h3>
+        <p class="jarvis-desc">${p.solution}</p>
+
+        <div class="jarvis-specs">
+          <div class="jarvis-spec"><strong>VOICE &amp; WAKE</strong>"Hey Jarvis" + faster-whisper + speaker auth</div>
+          <div class="jarvis-spec"><strong>CV GESTURES</strong>MediaPipe window throw, volume knob &amp; mouse</div>
+          <div class="jarvis-spec"><strong>HYBRID BRAIN</strong>Claude cloud + Ollama offline fallback</div>
+          <div class="jarvis-spec"><strong>INTEGRATIONS</strong>Gmail, Calendar, LinkedIn &amp; local player</div>
+        </div>
+
+        <div class="tags">
           ${p.tags.map(t => `<span class="tag">${t}</span>`).join('')}
         </div>
-        <div class="card__links">
-          <a href="${p.github}" target="_blank" rel="noopener" class="btn-link btn-github">
-            GitHub <span>↗</span>
-          </a>
-          ${demoBtn}
+
+        <div class="card__footer">
+          <div class="card__links">${linkHtml}</div>
+          <span class="card__inspect">Click to inspect architecture →</span>
         </div>
       </div>
     </article>`;
 }
 
-function categoryIcon(category) {
-  const icons = {
-    'Machine Learning': '🤖',
-    'Data Analysis':    '📊',
-    'NLP':              '🧠',
-    'Computer Vision':  '👁',
-    'Deep Learning':    '⚡',
-    'Dashboard':        '📈'
-  };
-  return icons[category] || '💡';
+function jarvisHudStandbyHTML(p) {
+  return `
+    <div class="hud-standby">
+      <div class="hud-reactor" aria-hidden="true">
+        <div class="hud-ring"></div>
+        <div class="hud-ring hud-ring--inner"></div>
+        <div class="hud-core">J.A.R.V.I.S</div>
+      </div>
+      <div class="hud-caption">
+        <span>HUD TELEMETRY STANDBY</span>
+        <span>Drop clip: assets/videos/${p.id}.mp4</span>
+      </div>
+    </div>`;
 }
 
+function projectCardHTML(p) {
+  const statusBadge = p.status
+    ? `<span class="badge badge--warn">${p.status}</span>`
+    : '';
 
-// ─── PROJECT FILTERS ────────────────────────────────────────
-function initProjectFilters() {
-  const filterBar = document.getElementById('filter-bar');
-  if (!filterBar) return;
+  const mediaHTML = p.video
+    ? `<video class="lazy-video" muted loop playsinline preload="none" ${p.poster ? `poster="${p.poster}"` : ''} data-src="${p.video}" aria-label="${p.title} demo video"></video>`
+    : p.poster || p.image
+      ? `<img src="${p.poster || p.image}" alt="${p.title} preview" loading="lazy" />`
+      : projectFallbackHTML(p);
 
-  // Build filter buttons dynamically from project categories
-  const categories = ['All', ...new Set(PROJECTS.map(p => p.category))];
+  const githubHTML = p.github
+    ? `<a href="${p.github}" target="_blank" rel="noopener" class="card__link" data-stop-modal>GitHub ↗</a>`
+    : `<span class="card__muted-status">${p.githubLabel || 'In progress'}</span>`;
 
-  filterBar.innerHTML = categories.map((cat, i) =>
-    `<button class="filter-btn ${i === 0 ? 'active' : ''}" data-filter="${cat}">
-       ${cat}
-     </button>`
+  const demoHTML = p.demo
+    ? `<a href="${p.demo}" target="_blank" rel="noopener" class="card__link" data-stop-modal>Live Demo ↗</a>`
+    : '';
+
+  return `
+    <article class="project-card"
+             data-id="${p.id}"
+             data-category="${p.category}"
+             data-search="${escapeAttr(searchBlob(p))}"
+             role="listitem"
+             tabindex="0">
+      <div class="card__media" data-media-wrap>
+        ${mediaHTML}
+        ${p.highlight ? `<span class="card__highlight-chip">${p.highlight}</span>` : ''}
+      </div>
+      <div class="card__body">
+        <div class="card__meta">
+          <span>${p.category}</span>
+          <span>${statusBadge || p.year}</span>
+        </div>
+        <h3 class="card__title">${p.title}</h3>
+        <p class="card__summary">${p.problem}</p>
+        <p class="card__outcome">${p.outcome}</p>
+        <div class="tags">
+          ${p.tags.map(t => `<span class="tag">${t}</span>`).join('')}
+        </div>
+        <div class="card__footer">
+          <div class="card__links">
+            ${githubHTML}
+            ${demoHTML}
+          </div>
+          <span class="card__inspect">Case study →</span>
+        </div>
+      </div>
+    </article>`;
+}
+
+function projectFallbackHTML(p) {
+  const bars = [38, 62, 50, 84, 68, 95, 72].map((h, i) =>
+    `<span style="height:${((h + i * 7) % 85) + 15}%"></span>`
   ).join('');
 
-  filterBar.addEventListener('click', e => {
+  return `
+    <div class="card__fallback" aria-hidden="true">
+      <div class="card__fallback-top">
+        <span>${p.category.toUpperCase()}</span>
+        <span>${p.year}</span>
+      </div>
+      <div class="card__fallback-bars">${bars}</div>
+    </div>`;
+}
+
+function bindCardMediaFallbacks() {
+  document.querySelectorAll('[data-media-wrap] img, [data-media-wrap] video').forEach(el => {
+    el.addEventListener('error', () => {
+      const card = el.closest('[data-id]');
+      const proj = PROJECTS.find(p => String(p.id) === card?.dataset.id);
+      const wrap = el.closest('[data-media-wrap]');
+      if (wrap && proj) {
+        wrap.innerHTML = proj.showcase ? jarvisHudStandbyHTML(proj) : projectFallbackHTML(proj);
+      }
+    }, { once: true });
+  });
+}
+
+// ─── LAZY VIDEO PLAYBACK WHILE VISIBLE ─────────────────────────────────────
+function initLazyVideos() {
+  const videos = document.querySelectorAll('video.lazy-video');
+  if (!videos.length || !('IntersectionObserver' in window)) return;
+
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      const vid = entry.target;
+      if (entry.isIntersecting) {
+        if (!vid.src && vid.dataset.src) {
+          vid.src = vid.dataset.src;
+        }
+        if (!prefersReducedMotion) {
+          vid.play().catch(() => {});
+        }
+      } else {
+        vid.pause();
+      }
+    });
+  }, { threshold: 0.25 });
+
+  videos.forEach(v => obs.observe(v));
+}
+
+// ─── FILTERS & SEARCH ──────────────────────────────────────────────────────
+function initProjectSearchAndFilters() {
+  const filterBar = document.getElementById('filter-bar');
+  const searchInput = document.getElementById('project-search');
+  const emptyState = document.getElementById('projects-empty');
+  if (!filterBar) return;
+
+  const categories = ['All', ...new Set(PROJECTS.map(p => p.category))];
+  let activeCategory = 'All';
+  let query = '';
+
+  filterBar.innerHTML = categories.map((cat, idx) =>
+    `<button class="filter-btn ${idx === 0 ? 'is-active' : ''}" type="button" role="tab" aria-selected="${idx === 0}" data-filter="${cat}" data-sfx="click">${cat}</button>`
+  ).join('');
+
+  function applyFilter() {
+    const cards = document.querySelectorAll('.project-card');
+    let visibleCount = 0;
+
+    cards.forEach(card => {
+      const catMatch = activeCategory === 'All' || card.dataset.category === activeCategory;
+      const qMatch = !query || (card.dataset.search || '').includes(query);
+      const show = catMatch && qMatch;
+      card.style.display = show ? '' : 'none';
+      if (show) visibleCount++;
+    });
+
+    if (emptyState) emptyState.hidden = visibleCount > 0;
+  }
+
+  filterBar.addEventListener('click', (e) => {
     const btn = e.target.closest('.filter-btn');
     if (!btn) return;
+    activeCategory = btn.dataset.filter;
+    filterBar.querySelectorAll('.filter-btn').forEach(b => {
+      const active = b === btn;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    applyFilter();
+  });
 
-    filterBar.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      query = e.target.value.trim().toLowerCase();
+      applyFilter();
+    });
+  }
+}
 
-    const filter = btn.dataset.filter;
-    document.querySelectorAll('.project-card').forEach(card => {
-      const match = filter === 'All' || card.dataset.category === filter;
-      card.style.opacity    = match ? '1' : '0.2';
-      card.style.transform  = match ? 'scale(1)' : 'scale(0.97)';
-      card.style.pointerEvents = match ? 'auto' : 'none';
+// ─── CASE STUDY MODAL ──────────────────────────────────────────────────────
+function initModal() {
+  const modal = document.getElementById('project-modal');
+  const content = document.getElementById('modal-content');
+  if (!modal || !content) return;
+  let lastTrigger = null;
+
+  function openProject(id, trigger) {
+    const p = PROJECTS.find(item => String(item.id) === String(id));
+    if (!p) return;
+    lastTrigger = trigger || document.activeElement;
+
+    const links = [
+      p.github
+        ? `<a href="${p.github}" target="_blank" rel="noopener" class="btn btn--primary btn--sm" data-sfx="click">View on GitHub ↗</a>`
+        : `<span class="badge badge--accent">${p.githubLabel || 'In progress'}</span>`,
+      p.demo
+        ? `<a href="${p.demo}" target="_blank" rel="noopener" class="btn btn--ghost btn--sm" data-sfx="click">Open Live Demo ↗</a>`
+        : ''
+    ].join('');
+
+    content.innerHTML = `
+      <div class="jarvis-hud__top" style="margin-bottom:10px">
+        <span class="badge badge--accent">${p.category}</span>
+        <span class="badge">${p.year}</span>
+        ${p.highlight ? `<span class="badge badge--live">${p.highlight}</span>` : ''}
+      </div>
+      <h2 id="modal-title" style="margin:0 0 8px;font-family:var(--font-display)">${p.title}</h2>
+      <div class="modal__grid">
+        <div class="modal__block"><h4>Problem</h4><p>${p.problem}</p></div>
+        <div class="modal__block"><h4>Solution</h4><p>${p.solution}</p></div>
+        <div class="modal__block"><h4>Outcome</h4><p>${p.outcome}</p></div>
+      </div>
+      <div class="tags" style="margin:16px 0">${p.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">${links}</div>
+    `;
+
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal() {
+    modal.hidden = true;
+    document.body.style.overflow = '';
+    if (lastTrigger && typeof lastTrigger.focus === 'function') {
+      lastTrigger.focus();
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-stop-modal]')) return;
+    if (e.target.closest('[data-close-modal]')) {
+      closeModal();
+      return;
+    }
+    const card = e.target.closest('.project-card');
+    if (card && !modal.contains(card)) {
+      openProject(card.dataset.id, card);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.hidden) closeModal();
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('project-card')) {
+      e.preventDefault();
+      openProject(e.target.dataset.id, e.target);
+    }
+  });
+}
+
+// ─── RENDER SERVICES, EXPERIENCE & SKILLS ──────────────────────────────────
+function renderServices() {
+  const root = document.getElementById('services-grid');
+  if (!root || !Array.isArray(SERVICES)) return;
+  root.innerHTML = SERVICES.map(s => `
+    <article class="service-card">
+      <span class="service-card__num">${s.number}</span>
+      <h3>${s.title}</h3>
+      <span class="service-card__tools">${s.tools}</span>
+      <p>${s.description}</p>
+      <ul>${s.deliverables.map(d => `<li>${d}</li>`).join('')}</ul>
+    </article>`).join('');
+}
+
+function renderExperience() {
+  const root = document.getElementById('experience-timeline');
+  if (!root || !Array.isArray(EXPERIENCE)) return;
+  root.innerHTML = EXPERIENCE.map(exp => `
+    <article class="exp-card">
+      <div>
+        <h3 class="exp-card__company">${exp.company}</h3>
+        <div class="exp-card__role">${exp.role}</div>
+        <div class="exp-card__period">${exp.period} · ${exp.highlight}</div>
+      </div>
+      <div>
+        <p class="exp-card__summary">${exp.summary}</p>
+        <ul class="exp-card__bullets">
+          ${exp.bullets.map(b => `<li>${b}</li>`).join('')}
+        </ul>
+      </div>
+    </article>`).join('');
+}
+
+function renderSkills() {
+  const root = document.getElementById('skills-container');
+  if (!root || typeof SKILLS !== 'object') return;
+  root.innerHTML = Object.entries(SKILLS).map(([group, list]) => `
+    <article class="skill-group">
+      <h3 class="skill-group__title">${group}</h3>
+      <div class="skill-group__tags">
+        ${list.map(skill => `<span class="skill-tag">${skill}</span>`).join('')}
+      </div>
+    </article>`).join('');
+}
+
+// ─── COPY EMAIL & MOBILE MENU ──────────────────────────────────────────────
+function initCopyEmail() {
+  const btn = document.getElementById('copy-email-btn');
+  const lbl = document.getElementById('copy-email-label');
+  if (!btn || !lbl) return;
+
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(PROFILE.email);
+      lbl.textContent = 'Copied!';
+      setTimeout(() => { lbl.textContent = 'Copy Email'; }, 1800);
+    } catch (_) {
+      window.location.href = `mailto:${PROFILE.email}`;
+    }
+  });
+}
+
+function initMobileMenu() {
+  const toggle = document.getElementById('menu-toggle');
+  const drawer = document.getElementById('mobile-drawer');
+  if (!toggle || !drawer) return;
+
+  function setOpen(open) {
+    drawer.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    document.body.style.overflow = open ? 'hidden' : '';
+  }
+
+  toggle.addEventListener('click', () => setOpen(drawer.hidden));
+  drawer.querySelectorAll('a').forEach(a => a.addEventListener('click', () => setOpen(false)));
+}
+
+// ─── TYPING TICKER ─────────────────────────────────────────────────────────
+function initTypingEffect() {
+  const el = document.getElementById('typed-role');
+  if (!el || prefersReducedMotion) return;
+  const phrases = PROFILE.rolesTicker || [PROFILE.role];
+  let pIdx = 0;
+  let cIdx = phrases[0].length;
+  let deleting = true;
+
+  function tick() {
+    const word = phrases[pIdx];
+    el.textContent = word.slice(0, cIdx);
+    let delay = deleting ? 42 : 78;
+
+    if (!deleting && cIdx >= word.length) {
+      deleting = true;
+      delay = 1900;
+    } else if (deleting && cIdx <= 0) {
+      deleting = false;
+      pIdx = (pIdx + 1) % phrases.length;
+      delay = 280;
+    } else {
+      cIdx += deleting ? -1 : 1;
+    }
+    setTimeout(tick, delay);
+  }
+  setTimeout(tick, 1800);
+}
+
+// ─── CUSTOM CURSOR & 3D CARD TILT ──────────────────────────────────────────
+function initCustomCursor() {
+  if (prefersReducedMotion || window.matchMedia('(pointer: coarse)').matches) return;
+  const ring = document.getElementById('cursor-ring');
+  const dot = document.getElementById('cursor-dot');
+  if (!ring || !dot) return;
+
+  let mx = -100, my = -100, rx = -100, ry = -100;
+
+  window.addEventListener('mousemove', (e) => {
+    mx = e.clientX;
+    my = e.clientY;
+    document.body.classList.add('cursor-active');
+    dot.style.left = `${mx}px`;
+    dot.style.top = `${my}px`;
+  }, { passive: true });
+
+  document.addEventListener('mouseover', (e) => {
+    const interactive = e.target.closest('a, button, .project-card, input');
+    document.body.classList.toggle('cursor-hover', Boolean(interactive));
+  });
+
+  function loop() {
+    rx += (mx - rx) * 0.16;
+    ry += (my - ry) * 0.16;
+    ring.style.left = `${rx}px`;
+    ring.style.top = `${ry}px`;
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+function initCardTilt() {
+  if (prefersReducedMotion || window.matchMedia('(pointer: coarse)').matches) return;
+  document.querySelectorAll('.project-card').forEach(card => {
+    card.addEventListener('mousemove', (e) => {
+      const rect = card.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      card.style.setProperty('--mx', `${x}px`);
+      card.style.setProperty('--my', `${y}px`);
+      const rx = ((y / rect.height) - 0.5) * -5;
+      const ry = ((x / rect.width) - 0.5) * 5;
+      card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-4px)`;
+    });
+    card.addEventListener('mouseleave', () => {
+      card.style.transform = '';
     });
   });
 }
 
-
-// ─── RENDER SKILLS ──────────────────────────────────────────
-function renderSkills() {
-  const container = document.getElementById('skills-container');
-  if (!container) return;
-
-  container.innerHTML = Object.entries(SKILLS).map(([group, skills]) => `
-    <div class="skill-group reveal">
-      <h4 class="skill-group__title">${group}</h4>
-      <div class="skill-group__tags">
-        ${skills.map(s => `<span class="skill-tag">${s}</span>`).join('')}
-      </div>
-    </div>
-  `).join('');
+function initMagneticButtons() {
+  if (prefersReducedMotion || window.matchMedia('(pointer: coarse)').matches) return;
+  document.querySelectorAll('.magnetic').forEach(btn => {
+    btn.addEventListener('mousemove', (e) => {
+      const rect = btn.getBoundingClientRect();
+      const dx = (e.clientX - rect.left - rect.width / 2) * 0.22;
+      const dy = (e.clientY - rect.top - rect.height / 2) * 0.22;
+      btn.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    });
+    btn.addEventListener('mouseleave', () => {
+      btn.style.transform = '';
+    });
+  });
 }
 
-
-// ─── TYPING EFFECT ──────────────────────────────────────────
-function initTypingEffect() {
-  const el = document.getElementById('typed-role');
-  if (!el) return;
-
-  const words = [PROFILE.role, 'ML Engineer', 'Problem Solver', 'Data Storyteller'];
-  let wordIdx = 0, charIdx = 0, deleting = false;
-
-  function type() {
-    const current = words[wordIdx];
-    if (deleting) {
-      el.textContent = current.slice(0, charIdx--);
-    } else {
-      el.textContent = current.slice(0, charIdx++);
-    }
-
-    let delay = deleting ? 60 : 100;
-
-    if (!deleting && charIdx > current.length) {
-      delay = 2200;
-      deleting = true;
-    } else if (deleting && charIdx < 0) {
-      deleting = false;
-      wordIdx = (wordIdx + 1) % words.length;
-      delay = 300;
-    }
-
-    setTimeout(type, delay);
-  }
-  setTimeout(type, 1000);
-}
-
-
-// ─── PARTICLE CANVAS ────────────────────────────────────────
-function initParticles() {
-  const canvas = document.getElementById('particles');
-  if (!canvas) return;
+// ─── KINETIC HERO DATA-MESH CANVAS ─────────────────────────────────────────
+function initHeroCanvas() {
+  const canvas = document.getElementById('hero-canvas');
+  if (!canvas || prefersReducedMotion) return;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  let w = 0, h = 0, nodes = [];
+  const mouse = { x: -9999, y: -9999 };
+  const isSmall = window.innerWidth < 768;
+  const NODE_COUNT = isSmall ? 34 : 68;
 
   function resize() {
-    canvas.width  = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = canvas.clientWidth;
+    h = canvas.clientHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
+
+  function seed() {
+    nodes = Array.from({ length: NODE_COUNT }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      vx: (Math.random() - 0.5) * 0.55,
+      vy: (Math.random() - 0.5) * 0.55,
+      r: Math.random() * 1.8 + 1.1
+    }));
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    resize();
+    seed();
+  });
+
   resize();
-  window.addEventListener('resize', resize);
-
-  const PARTICLE_COUNT = 60;
-  const particles = Array.from({ length: PARTICLE_COUNT }, () => ({
-    x:    Math.random() * canvas.width,
-    y:    Math.random() * canvas.height,
-    r:    Math.random() * 1.5 + 0.5,
-    vx:   (Math.random() - 0.5) * 0.4,
-    vy:   (Math.random() - 0.5) * 0.4,
-    alpha: Math.random() * 0.5 + 0.1
-  }));
-
-  let mouse = { x: null, y: null };
-  window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  seed();
 
   function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (document.hidden || window.scrollY > h * 1.2) {
+      requestAnimationFrame(draw);
+      return;
+    }
 
-    particles.forEach(p => {
-      // Move
-      p.x += p.vx;
-      p.y += p.vy;
+    ctx.clearRect(0, 0, w, h);
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const nodeColor = isLight ? 'rgba(2, 132, 199, 0.7)' : 'rgba(0, 229, 255, 0.75)';
 
-      // Wrap edges
-      if (p.x < 0) p.x = canvas.width;
-      if (p.x > canvas.width) p.x = 0;
-      if (p.y < 0) p.y = canvas.height;
-      if (p.y > canvas.height) p.y = 0;
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      a.x += a.vx;
+      a.y += a.vy;
+      if (a.x < 0 || a.x > w) a.vx *= -1;
+      if (a.y < 0 || a.y > h) a.vy *= -1;
 
-      // Draw dot
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(0, 245, 212, ${p.alpha})`;
-      ctx.fill();
+      const dxm = a.x - mouse.x;
+      const dym = a.y - mouse.y;
+      const distM = Math.hypot(dxm, dym);
+      if (distM < 140 && distM > 1) {
+        a.x += (dxm / distM) * 0.85;
+        a.y += (dym / distM) * 0.85;
+      }
 
-      // Draw lines to nearby particles
-      particles.forEach(p2 => {
-        const dx = p.x - p2.x, dy = p.y - p2.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < 120) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (dist < 135) {
+          const alpha = (1 - dist / 135) * (isLight ? 0.2 : 0.28);
+          ctx.strokeStyle = isLight ? `rgba(2, 132, 199, ${alpha})` : `rgba(0, 229, 255, ${alpha})`;
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p2.x, p2.y);
-          ctx.strokeStyle = `rgba(0, 245, 212, ${0.08 * (1 - dist / 120)})`;
-          ctx.lineWidth = 0.5;
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
           ctx.stroke();
         }
-      });
-
-      // Repel from mouse
-      if (mouse.x !== null) {
-        const dx = p.x - mouse.x, dy = p.y - mouse.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < 100) {
-          p.x += dx * 0.02;
-          p.y += dy * 0.02;
-        }
       }
-    });
+
+      ctx.fillStyle = nodeColor;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     requestAnimationFrame(draw);
   }
-  draw();
+  requestAnimationFrame(draw);
 }
 
+// ─── LENIS + GSAP SCROLL CHOREOGRAPHY + COUNTERS ───────────────────────────
+function initScrollAndMotion() {
+  const header = document.getElementById('site-header');
+  const progress = document.getElementById('scroll-progress');
+  const navLinks = document.querySelectorAll('.nav__link');
+  const sections = document.querySelectorAll('main section[id]');
 
-// ─── SCROLL REVEAL ──────────────────────────────────────────
-function initScrollReveal() {
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('revealed');
-        observer.unobserve(entry.target);
-      }
+  function updateChrome(scrollY) {
+    if (header) header.classList.toggle('is-scrolled', scrollY > 36);
+    if (progress) {
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = maxScroll > 0 ? Math.min(100, (scrollY / maxScroll) * 100) : 0;
+      progress.style.width = `${pct}%`;
+    }
+  }
+
+  let activeSectionId = 'hero';
+  if ('IntersectionObserver' in window) {
+    const secObs = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const id = entry.target.id;
+        if (id !== activeSectionId) {
+          activeSectionId = id;
+          SoundFX.playWhoosh(0.55);
+          navLinks.forEach(link => {
+            link.classList.toggle('is-active', link.getAttribute('href') === `#${id}`);
+          });
+        }
+      });
+    }, { threshold: 0.28 });
+    sections.forEach(s => secObs.observe(s));
+  }
+
+  if (prefersReducedMotion) {
+    window.addEventListener('scroll', () => updateChrome(window.scrollY), { passive: true });
+    return;
+  }
+
+  // Smooth scrolling via Lenis
+  let lenis = null;
+  if (typeof Lenis !== 'undefined') {
+    lenis = new Lenis({ duration: 1.05, smoothWheel: true });
+    lenis.on('scroll', ({ scroll, velocity }) => {
+      updateChrome(scroll);
+      if (Math.abs(velocity) > 18) SoundFX.playWhoosh(Math.min(1, Math.abs(velocity) / 45));
+      if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.update();
     });
-  }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+    function raf(time) {
+      lenis.raf(time);
+      requestAnimationFrame(raf);
+    }
+    requestAnimationFrame(raf);
 
-  // Observe existing + dynamically added elements
-  function observeAll() {
-    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+      anchor.addEventListener('click', (e) => {
+        const target = document.querySelector(anchor.getAttribute('href'));
+        if (target) {
+          e.preventDefault();
+          lenis.scrollTo(target, { offset: -64 });
+        }
+      });
+    });
+  } else {
+    window.addEventListener('scroll', () => updateChrome(window.scrollY), { passive: true });
   }
-  observeAll();
 
-  // Re-run after dynamic content renders
-  setTimeout(observeAll, 200);
-}
+  // GSAP Hero & Scroll Reveals + Counter Animation
+  if (typeof gsap !== 'undefined') {
+    if (typeof ScrollTrigger !== 'undefined') gsap.registerPlugin(ScrollTrigger);
 
+    gsap.from('.hero__meta-row, .hero__headline .reveal-line, .hero__role-bar, .hero__lead, .hero__actions, .hero__telemetry', {
+      y: 26,
+      opacity: 0,
+      duration: 0.72,
+      stagger: 0.08,
+      ease: 'power3.out',
+      clearProps: 'transform,opacity'
+    });
 
-// ─── CUSTOM CURSOR ──────────────────────────────────────────
-function initCustomCursor() {
-  // Only on desktop
-  if (window.innerWidth < 1024) return;
-
-  const cursor = document.getElementById('cursor');
-  const dot    = document.getElementById('cursor-dot');
-  if (!cursor || !dot) return;
-
-  let mx = 0, my = 0, cx = 0, cy = 0;
-
-  window.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
-
-  // Smooth follow with lerp
-  function animateCursor() {
-    cx += (mx - cx) * 0.12;
-    cy += (my - cy) * 0.12;
-    cursor.style.transform = `translate(${cx - 20}px, ${cy - 20}px)`;
-    dot.style.transform    = `translate(${mx - 4}px, ${my - 4}px)`;
-    requestAnimationFrame(animateCursor);
-  }
-  animateCursor();
-
-  // Scale on hover over interactive elements
-  document.querySelectorAll('a, button, .project-card').forEach(el => {
-    el.addEventListener('mouseenter', () => cursor.classList.add('cursor--hover'));
-    el.addEventListener('mouseleave', () => cursor.classList.remove('cursor--hover'));
-  });
-}
-
-
-// ─── NAV SCROLL BEHAVIOR ────────────────────────────────────
-function initNavScroll() {
-  const nav = document.getElementById('nav');
-  if (!nav) return;
-
-  window.addEventListener('scroll', () => {
-    nav.classList.toggle('nav--scrolled', window.scrollY > 60);
-  });
-
-  // Active link highlighting
-  const sections = document.querySelectorAll('section[id]');
-  const navLinks  = document.querySelectorAll('.nav__link');
-
-  const sectionObserver = new IntersectionObserver(entries => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        navLinks.forEach(link => {
-          link.classList.toggle('active', link.getAttribute('href') === `#${entry.target.id}`);
+    if (typeof ScrollTrigger !== 'undefined') {
+      gsap.utils.toArray('.impact-card, .jarvis-hud, .project-card, .service-card, .exp-card, .skill-group, .contact-card').forEach(el => {
+        gsap.from(el, {
+          y: 28,
+          opacity: 0,
+          duration: 0.6,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top 88%',
+            once: true
+          }
         });
-      }
-    });
-  }, { rootMargin: '-40% 0px -55% 0px' });
+      });
 
-  sections.forEach(s => sectionObserver.observe(s));
+      animateCounters();
+    }
+  }
 }
 
+function animateCounters() {
+  const cards = document.querySelectorAll('.impact-card');
+  cards.forEach(card => {
+    const item = IMPACT_COUNTERS.find(c => c.id === card.dataset.counterId);
+    if (!item) return;
 
-// ─── MOBILE MENU ────────────────────────────────────────────
-function initMobileMenu() {
-  const toggle  = document.getElementById('menu-toggle');
-  const mobileNav = document.getElementById('mobile-nav');
-  if (!toggle || !mobileNav) return;
-
-  toggle.addEventListener('click', () => {
-    const open = mobileNav.classList.toggle('open');
-    toggle.setAttribute('aria-expanded', open);
-    toggle.classList.toggle('active', open);
-  });
-
-  // Close on link click
-  mobileNav.querySelectorAll('a').forEach(link => {
-    link.addEventListener('click', () => {
-      mobileNav.classList.remove('open');
-      toggle.classList.remove('active');
+    ScrollTrigger.create({
+      trigger: card,
+      start: 'top 86%',
+      once: true,
+      onEnter: () => {
+        if (item.type === 'range') {
+          const fromEl = card.querySelector('.counter-from');
+          const toEl = card.querySelector('.counter-to');
+          const state = { a: 0, b: item.from };
+          gsap.to(state, {
+            a: item.from,
+            b: item.to,
+            duration: 1.3,
+            ease: 'power2.out',
+            onUpdate: () => {
+              if (fromEl) fromEl.textContent = `${Math.round(state.a)}${item.suffix}`;
+              if (toEl) toEl.textContent = `${Math.round(state.b)}${item.suffix}`;
+            }
+          });
+        } else if (item.type === 'decimal') {
+          const el = card.querySelector('.counter-single');
+          const state = { v: 0 };
+          gsap.to(state, {
+            v: item.value,
+            duration: 1.2,
+            ease: 'power2.out',
+            onUpdate: () => {
+              if (el) el.textContent = state.v.toFixed(item.decimals);
+            }
+          });
+        } else {
+          const el = card.querySelector('.counter-single');
+          const state = { v: 0 };
+          gsap.to(state, {
+            v: item.value,
+            duration: 1.3,
+            ease: 'power2.out',
+            onUpdate: () => {
+              if (el) el.textContent = `${Math.round(state.v).toLocaleString()}${item.suffix}`;
+            }
+          });
+        }
+      }
     });
   });
+}
+
+// ─── HELPERS ───────────────────────────────────────────────────────────────
+function searchBlob(p) {
+  return [p.title, p.category, p.problem, p.solution, p.outcome, ...(p.tags || [])].join(' ').toLowerCase();
+}
+
+function escapeAttr(str) {
+  return String(str).replace(/"/g, '&quot;');
 }

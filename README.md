@@ -1,75 +1,59 @@
-# Mohammed's Portfolio Website
+# Mohammed Israhar — Portfolio Website
 
-## 🚀 How to Deploy (One Time Setup)
+Static portfolio built with HTML, CSS, JavaScript, and locally vendored GSAP, ScrollTrigger, and Lenis (zero CDN dependencies) for GitHub Pages.
 
-```bash
-# 1. Create a new repo on GitHub named exactly:
-#    yourusername.github.io
+## How to Add a Project (Edit Only `assets/js/projects.js`)
 
-# 2. In this folder, run:
-git init
-git add .
-git commit -m "feat: launch portfolio v1.0"
-git remote add origin https://github.com/yourusername/yourusername.github.io.git
-git push -u origin main
-
-# 3. Go to your repo on GitHub → Settings → Pages
-#    Source: Deploy from branch → main → / (root)
-#    Your site will be live at: https://yourusername.github.io
-```
-
----
-
-## ✏️ How to Add a New Project (The Only File You Need to Edit)
-
-Open `assets/js/projects.js` and add a new block to the `PROJECTS` array:
+Open `assets/js/projects.js` and add a new object inside `PROJECTS`:
 
 ```js
 {
-  id: 5,                              // next number in sequence
-  featured: false,                    // true = large card (max 2 featured)
-  title: "Your Project Title",
-  category: "Machine Learning",       // used for filter buttons
-  problem: "What problem did you solve?",
-  solution: "How did you solve it?",
-  outcome: "What was the measurable result?",
-  tags: ["Python", "Pandas", "SQL"],
-  github: "https://github.com/yourusername/your-repo",
-  demo: "",                           // leave empty if no live demo
-  image: "",                          // or "assets/images/projects/name.webp"
-  year: "2025"
+  id: "my-project-id",
+  featured: false, // true = featured row; showcase: true = full-width HUD block
+  title: "Project Title",
+  category: "Data Analysis", // used for filter tabs
+  problem: "What business or engineering problem existed?",
+  solution: "What did you build or analyze?",
+  outcome: "Measurable impact or deliverable.",
+  highlight: "One big metric",
+  tags: ["Python", "SQL", "Power BI"],
+  github: "https://github.com/Mk9743900/your-repo", // leave "" for private/in-progress
+  githubLabel: "", // optional override when github is "" (e.g. "Private repo · Demo video")
+  demo: "",
+  image: "",
+  poster: "assets/images/projects/my-project-id.webp",
+  video: "assets/videos/my-project-id.mp4",
+  status: "", // optional badge e.g. "Under Review" or "In Progress"
+  year: "2026"
 }
 ```
 
-Then push:
-```bash
-git add .
-git commit -m "feat: add new project"
-git push
-```
-That's it. GitHub Pages auto-deploys in ~2 minutes.
+## How to Add Project Videos & Posters
 
----
+1. Record a 5–10 second screen clip (`Win + Alt + R` on Windows).
+2. Keep each video under ~3 MB and save as `assets/videos/<project-id>.mp4` (see `assets/videos/README.md` for `ffmpeg` compression commands).
+3. Save a still frame as `assets/images/projects/<project-id>.webp`.
+4. Set `video` and `poster` on that project entry in `assets/js/projects.js`.
+   Videos lazy-load via `IntersectionObserver`, auto-play muted while visible, pause off-screen, and fall back gracefully when missing.
 
-## 🔧 How to Update Personal Info
+## Folder Structure
 
-Edit the `PROFILE` object in `assets/js/projects.js`:
-- Name, role, tagline, bio
-- Email, GitHub, LinkedIn links
-- Resume PDF path
-
----
-
-## 📁 Folder Structure
-
-```
+```text
 portfolio/
-├── index.html                  ← Main HTML (structure only)
+├── index.html                  # Semantic page structure & SEO/OG meta
 ├── assets/
-│   ├── css/main.css            ← All styles & CSS variables
+│   ├── css/main.css            # Obsidian dark + light themes & responsive styles
 │   ├── js/
-│   │   ├── projects.js         ← ✅ YOUR DATA FILE (edit this)
-│   │   └── main.js             ← Logic (no need to touch)
-│   ├── images/projects/        ← Add project screenshots here
-│   └── docs/resume.pdf         ← Add your resume here
+│   │   ├── projects.js         # Profile, counters, experience, services, skills, projects
+│   │   └── main.js             # Rendering, GSAP/Lenis motion, lazy video, Web Audio FX
+│   ├── vendor/                 # Local GSAP, ScrollTrigger, and Lenis (no CDN)
+│   ├── fonts/                  # Self-hosted Space Grotesk, Inter, JetBrains Mono
+│   ├── images/projects/        # Project .webp posters + og-cover.svg
+│   ├── videos/                 # 5-10s muted looping .mp4 demo clips
+│   └── docs/resume.pdf         # Resume PDF
 ```
+
+## Branching & Deployment
+
+- Preview changes on the `redesign` branch first before merging into `main`.
+- GitHub Pages deploys directly from `main` (`/ root`).
