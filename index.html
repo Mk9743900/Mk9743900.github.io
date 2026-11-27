@@ -24,8 +24,40 @@
   <link rel="stylesheet" href="assets/css/main.css" />
 </head>
 
-<body>
+<body class="splash-locked">
   <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- ═══════════════════════════════════════════════════════
+       INTERACTIVE SPLASH ENTRY GATE (Unlocks Web Audio)
+  ════════════════════════════════════════════════════════ -->
+  <div id="splash-gate" class="splash-gate" role="dialog" aria-modal="true" aria-labelledby="splash-title">
+    <div class="splash-gate__bg" aria-hidden="true"></div>
+    <div class="splash-gate__inner">
+      <div class="splash-emblem" aria-hidden="true">
+        <span class="splash-ring splash-ring--outer"></span>
+        <span class="splash-ring splash-ring--inner"></span>
+        <img src="assets/images/logo.gif" alt="" class="splash-emblem__logo" width="84" height="84" />
+      </div>
+
+      <p class="splash-gate__eyebrow">HEY, WELCOME</p>
+      <h2 id="splash-title" class="splash-gate__title">Hi, I'm <span class="gradient-text">Mohammed Israhar.</span></h2>
+      <p class="splash-gate__sub">
+        Data Analyst · Freelance &amp; AI Automation Builder. Ready to see how raw data turns into decisions that move businesses?
+      </p>
+
+      <div class="splash-gate__actions">
+        <button id="splash-enter-sound" class="btn btn--primary btn--lg magnetic" type="button">
+          <span>Step Inside (with Felt Piano ♪)</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M5 12h14M12 5l7 7-7 7"/>
+          </svg>
+        </button>
+        <button id="splash-enter-silent" class="splash-gate__silent" type="button">
+          Enter without sound
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Scroll Progress Telemetry Bar -->
   <div id="scroll-progress" aria-hidden="true"></div>

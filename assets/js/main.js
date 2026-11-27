@@ -242,6 +242,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderExperience();
   renderSkills();
 
+  initSplashGate();
   initSoundControls();
   initProjectSearchAndFilters();
   initModal();
@@ -299,6 +300,38 @@ function setHrefAll(sel, val) {
   document.querySelectorAll(sel).forEach(el => { el.href = val; });
 }
 
+// ─── SPLASH ENTRY GATE ─────────────────────────────────────────────────────
+function initSplashGate() {
+  const gate = document.getElementById('splash-gate');
+  const enterSound = document.getElementById('splash-enter-sound');
+  const enterSilent = document.getElementById('splash-enter-silent');
+  if (!gate) {
+    document.body.classList.remove('splash-locked');
+    return;
+  }
+
+  function dismiss(withSound) {
+    if (gate.classList.contains('is-leaving')) return;
+    if (withSound) {
+      SoundFX.setEnabled(true);
+    }
+    gate.classList.add('is-leaving');
+    document.body.classList.remove('splash-locked');
+
+    setTimeout(() => {
+      gate.hidden = true;
+    }, prefersReducedMotion ? 10 : 560);
+  }
+
+  if (enterSound) enterSound.addEventListener('click', () => dismiss(true));
+  if (enterSilent) enterSilent.addEventListener('click', () => dismiss(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !gate.hidden && !gate.classList.contains('is-leaving')) {
+      dismiss(false);
+    }
+  });
+}
+
 // ─── SOUND CONTROLS ────────────────────────────────────────────────────────
 function initSoundControls() {
   const toggleBtn = document.getElementById('sound-toggle');
@@ -310,7 +343,7 @@ function initSoundControls() {
 
   document.addEventListener('click', (e) => {
     const target = e.target.closest('a, button, .project-card, [data-sfx="click"]');
-    if (!target || target.id === 'sound-toggle' || target.id === 'hero-sound-nudge') return;
+    if (!target || ['sound-toggle', 'hero-sound-nudge', 'splash-enter-sound', 'splash-enter-silent'].includes(target.id)) return;
     SoundFX.playClick();
   });
 }
