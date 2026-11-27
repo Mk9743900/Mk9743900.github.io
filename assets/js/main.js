@@ -4,12 +4,69 @@
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ─── WEB AUDIO SYNTHESIS ENGINE (Ambient Pad + Scroll Whoosh + Clicker) ────
+// ─── WEB AUDIO SYNTHESIS ENGINE (3 Selectable Sound Profiles) ─────────────
 const SoundFX = (() => {
   let ctx = null;
   let enabled = false;
   let padMaster = null;
+  let padOscs = [];
   let lastWhooshAt = 0;
+  let profile = localStorage.getItem('portfolio_sound_pack') || 'telemetry';
+
+  const PACKS = {
+    telemetry: {
+      label: 'Telemetry',
+      freqs: [130.81, 196.0, 293.66], // C3, G3, D4 clean glass fifths
+      wave: 'sine',
+      filterHz: 380,
+      lfoHz: 0.16,
+      lfoDepth: 95,
+      padGain: 0.028,
+      clickFrom: 1180,
+      clickTo: 480,
+      clickWave: 'triangle',
+      clickMs: 0.024,
+      whooshFrom: 260,
+      whooshPeak: 860,
+      whooshTo: 290
+    },
+    jarvis: {
+      label: 'Jarvis HUD',
+      freqs: [98.0, 146.83, 220.0], // G2, D3, A3 sci-fi reactor
+      wave: 'sawtooth',
+      filterHz: 290,
+      lfoHz: 0.28,
+      lfoDepth: 160,
+      padGain: 0.022,
+      clickFrom: 1620,
+      clickTo: 780,
+      clickWave: 'sine',
+      clickMs: 0.032,
+      whooshFrom: 180,
+      whooshPeak: 1480,
+      whooshTo: 210
+    },
+    lofi: {
+      label: 'Lo-Fi',
+      freqs: [174.61, 220.0, 261.63, 329.63], // Fmaj7 warm chord pad
+      wave: 'triangle',
+      filterHz: 310,
+      lfoHz: 0.1,
+      lfoDepth: 70,
+      padGain: 0.026,
+      clickFrom: 420,
+      clickTo: 150,
+      clickWave: 'sine',
+      clickMs: 0.036,
+      whooshFrom: 140,
+      whooshPeak: 520,
+      whooshTo: 170
+    }
+  };
+
+  function getPack() {
+    return PACKS[profile] || PACKS.telemetry;
+  }
 
   function ensureContext() {
     if (!ctx) {
@@ -26,32 +83,35 @@ const SoundFX = (() => {
   function startAmbientPad() {
     const audio = ensureContext();
     if (!audio || padMaster) return;
+    const pack = getPack();
 
     padMaster = audio.createGain();
     padMaster.gain.setValueAtTime(0.0001, audio.currentTime);
-    padMaster.gain.exponentialRampToValueAtTime(0.032, audio.currentTime + 1.4);
+    padMaster.gain.exponentialRampToValueAtTime(pack.padGain, audio.currentTime + 1.1);
 
     const filter = audio.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(340, audio.currentTime);
+    filter.frequency.setValueAtTime(pack.filterHz, audio.currentTime);
 
-    // Warm futuristic root + fifth harmonic drone
-    [110, 164.81, 220.4].forEach((freq, idx) => {
+    padOscs = [];
+    pack.freqs.forEach((freq, idx) => {
       const osc = audio.createOscillator();
-      osc.type = idx === 1 ? 'triangle' : 'sine';
+      osc.type = idx === 0 ? 'sine' : pack.wave;
       osc.frequency.setValueAtTime(freq, audio.currentTime);
+      osc.detune.setValueAtTime((idx - 1) * 4, audio.currentTime);
       osc.connect(filter);
       osc.start();
+      padOscs.push(osc);
     });
 
-    // Subtle LFO shimmer on filter cutoff
     const lfo = audio.createOscillator();
     const lfoGain = audio.createGain();
-    lfo.frequency.setValueAtTime(0.14, audio.currentTime);
-    lfoGain.gain.setValueAtTime(110, audio.currentTime);
+    lfo.frequency.setValueAtTime(pack.lfoHz, audio.currentTime);
+    lfoGain.gain.setValueAtTime(pack.lfoDepth, audio.currentTime);
     lfo.connect(lfoGain);
     lfoGain.connect(filter.frequency);
     lfo.start();
+    padOscs.push(lfo);
 
     filter.connect(padMaster);
     padMaster.connect(audio.destination);
@@ -60,11 +120,16 @@ const SoundFX = (() => {
   function stopAmbientPad() {
     if (!ctx || !padMaster) return;
     const node = padMaster;
+    const oscs = padOscs;
     padMaster = null;
+    padOscs = [];
     try {
       node.gain.setValueAtTime(Math.max(node.gain.value, 0.0001), ctx.currentTime);
-      node.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
-      setTimeout(() => node.disconnect(), 400);
+      node.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
+      setTimeout(() => {
+        oscs.forEach(o => { try { o.stop(); } catch (_) {} });
+        node.disconnect();
+      }, 280);
     } catch (_) {}
   }
 
@@ -73,20 +138,21 @@ const SoundFX = (() => {
     const audio = ensureContext();
     if (!audio) return;
     const now = audio.currentTime;
+    const pack = getPack();
 
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(1350, now);
-    osc.frequency.exponentialRampToValueAtTime(420, now + 0.028);
+    osc.type = pack.clickWave;
+    osc.frequency.setValueAtTime(pack.clickFrom, now);
+    osc.frequency.exponentialRampToValueAtTime(pack.clickTo, now + pack.clickMs);
 
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+    gain.gain.setValueAtTime(0.085, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + pack.clickMs + 0.008);
 
     osc.connect(gain);
     gain.connect(audio.destination);
     osc.start(now);
-    osc.stop(now + 0.035);
+    osc.stop(now + pack.clickMs + 0.012);
   }
 
   function playWhoosh(intensity = 0.6) {
@@ -98,6 +164,7 @@ const SoundFX = (() => {
     const audio = ensureContext();
     if (!audio) return;
     const now = audio.currentTime;
+    const pack = getPack();
     const duration = 0.26;
     const bufferSize = Math.floor(audio.sampleRate * duration);
     const buffer = audio.createBuffer(1, bufferSize, audio.sampleRate);
@@ -111,10 +178,10 @@ const SoundFX = (() => {
 
     const filter = audio.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.setValueAtTime(2.2, now);
-    filter.frequency.setValueAtTime(220, now);
-    filter.frequency.exponentialRampToValueAtTime(980, now + duration * 0.45);
-    filter.frequency.exponentialRampToValueAtTime(260, now + duration);
+    filter.Q.setValueAtTime(2.4, now);
+    filter.frequency.setValueAtTime(pack.whooshFrom, now);
+    filter.frequency.exponentialRampToValueAtTime(pack.whooshPeak, now + duration * 0.45);
+    filter.frequency.exponentialRampToValueAtTime(pack.whooshTo, now + duration);
 
     const gain = audio.createGain();
     const peak = Math.min(0.06, 0.025 + intensity * 0.035);
@@ -126,6 +193,21 @@ const SoundFX = (() => {
     filter.connect(gain);
     gain.connect(audio.destination);
     noise.start(now);
+  }
+
+  function setProfile(nextPack) {
+    if (!PACKS[nextPack]) return;
+    profile = nextPack;
+    localStorage.setItem('portfolio_sound_pack', profile);
+    const selectEl = document.getElementById('sound-pack');
+    if (selectEl) selectEl.value = profile;
+    if (enabled) {
+      stopAmbientPad();
+      setTimeout(() => {
+        if (enabled) startAmbientPad();
+      }, 300);
+      playClick();
+    }
   }
 
   function setEnabled(nextState) {
@@ -153,7 +235,11 @@ const SoundFX = (() => {
     return enabled;
   }
 
-  return { setEnabled, isEnabled, playClick, playWhoosh };
+  function getProfile() {
+    return profile;
+  }
+
+  return { setEnabled, isEnabled, setProfile, getProfile, playClick, playWhoosh };
 })();
 
 // ─── BOOTSTRAP ─────────────────────────────────────────────────────────────
@@ -227,10 +313,18 @@ function setHrefAll(sel, val) {
 function initSoundControls() {
   const toggleBtn = document.getElementById('sound-toggle');
   const heroNudge = document.getElementById('hero-sound-nudge');
+  const packSelect = document.getElementById('sound-pack');
 
   const toggleHandler = () => SoundFX.setEnabled(!SoundFX.isEnabled());
   if (toggleBtn) toggleBtn.addEventListener('click', toggleHandler);
   if (heroNudge) heroNudge.addEventListener('click', toggleHandler);
+  if (packSelect) {
+    packSelect.value = SoundFX.getProfile();
+    packSelect.addEventListener('change', (e) => {
+      SoundFX.setProfile(e.target.value);
+      if (!SoundFX.isEnabled()) SoundFX.setEnabled(true);
+    });
+  }
 
   document.addEventListener('click', (e) => {
     const target = e.target.closest('a, button, .project-card, [data-sfx="click"]');
