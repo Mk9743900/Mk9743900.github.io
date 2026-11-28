@@ -31,7 +31,7 @@
   <!-- ═══════════════════════════════════════════════════════
        HIGH-TECH SPLIT BLAST-DOOR SPLASH GATE (Unlocks Audio)
   ════════════════════════════════════════════════════════ -->
-  <div id="splash-gate" class="splash-gate" role="dialog" aria-modal="true" aria-labelledby="splash-title">
+  <div id="splash-gate" class="splash-gate" data-lenis-prevent role="dialog" aria-modal="true" aria-labelledby="splash-title">
     <div class="door-panel door-panel--left" aria-hidden="true">
       <div class="door-panel__bevel"></div>
       <div class="door-telemetry door-telemetry--left">
@@ -402,8 +402,8 @@
   </main>
 
   <!-- Native Accessible Case Study Dialog -->
-  <dialog id="project-modal" class="case-dialog" closedby="any" aria-labelledby="modal-title">
-    <div class="case-dialog__panel">
+  <dialog id="project-modal" class="case-dialog" data-lenis-prevent closedby="any" aria-labelledby="modal-title">
+    <div class="case-dialog__panel" data-lenis-prevent tabindex="0">
       <form method="dialog">
         <button class="case-dialog__close" type="submit" aria-label="Close case study" autofocus data-sfx="click">✕</button>
       </form>

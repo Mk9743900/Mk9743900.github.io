@@ -1718,6 +1718,7 @@ dialog.case-dialog {
   max-width: none;
   max-height: 88vh;
   margin: auto;
+  overflow: hidden;
 }
 
 dialog.case-dialog:modal {
@@ -1734,6 +1735,10 @@ dialog.case-dialog::backdrop {
 .case-dialog__panel {
   position: relative;
   padding: 28px;
+  max-height: 88vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   border-radius: var(--radius-lg);
   background: var(--bg-card-solid);
   border: 1px solid var(--border-strong);

@@ -3,6 +3,7 @@
 // ============================================================================
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lenisInstance = null;
 
 // ─── WEB AUDIO ENGINE (Permanent Felt Piano + Door Unlock + Whoosh + Clicker) ──
 const SoundFX = (() => {
@@ -370,6 +371,7 @@ function initSplashGate() {
     }
     gate.classList.add('is-opening');
     document.body.classList.remove('splash-locked');
+    if (lenisInstance) lenisInstance.start();
 
     setTimeout(() => {
       gate.hidden = true;
@@ -709,12 +711,20 @@ function initModal() {
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">${links}</div>
     `;
 
+    const panel = dialog.querySelector('.case-dialog__panel');
+    if (panel) panel.scrollTop = 0;
+
+    if (lenisInstance) lenisInstance.stop();
     if (typeof dialog.showModal === 'function') {
       dialog.showModal();
     } else {
       dialog.setAttribute('open', '');
     }
   }
+
+  dialog.addEventListener('close', () => {
+    if (lenisInstance) lenisInstance.start();
+  });
 
   // Light-dismiss fallback for browsers without native closedby="any"
   if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -1075,6 +1085,10 @@ function initScrollAndMotion() {
   let lenis = null;
   if (typeof Lenis !== 'undefined') {
     lenis = new Lenis({ duration: 1.05, smoothWheel: true });
+    lenisInstance = lenis;
+    if (document.body.classList.contains('splash-locked')) {
+      lenis.stop();
+    }
     lenis.on('scroll', ({ scroll, velocity }) => {
       updateChrome(scroll);
       if (Math.abs(velocity) > 18) SoundFX.playWhoosh(Math.min(1, Math.abs(velocity) / 45));
