@@ -820,33 +820,22 @@ function initMobileMenu() {
   drawer.querySelectorAll('a').forEach(a => a.addEventListener('click', () => setOpen(false)));
 }
 
-// ─── TYPING TICKER ─────────────────────────────────────────────────────────
+// ─── SMOOTH ROLE ROTATOR ───────────────────────────────────────────────────
 function initTypingEffect() {
   const el = document.getElementById('typed-role');
   if (!el || prefersReducedMotion) return;
   const phrases = PROFILE.rolesTicker || [PROFILE.role];
+  if (phrases.length < 2) return;
   let pIdx = 0;
-  let cIdx = phrases[0].length;
-  let deleting = true;
 
-  function tick() {
-    const word = phrases[pIdx];
-    el.textContent = word.slice(0, cIdx);
-    let delay = deleting ? 42 : 78;
-
-    if (!deleting && cIdx >= word.length) {
-      deleting = true;
-      delay = 1900;
-    } else if (deleting && cIdx <= 0) {
-      deleting = false;
+  setInterval(() => {
+    el.style.opacity = '0';
+    setTimeout(() => {
       pIdx = (pIdx + 1) % phrases.length;
-      delay = 280;
-    } else {
-      cIdx += deleting ? -1 : 1;
-    }
-    setTimeout(tick, delay);
-  }
-  setTimeout(tick, 1800);
+      el.textContent = phrases[pIdx];
+      el.style.opacity = '1';
+    }, 240);
+  }, 3200);
 }
 
 // ─── CUSTOM CURSOR, 3D CARD TILT & MAGNETIC BUTTONS ────────────────────────
