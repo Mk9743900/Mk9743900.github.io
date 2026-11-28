@@ -1084,7 +1084,11 @@ function initScrollAndMotion() {
 
   let lenis = null;
   if (typeof Lenis !== 'undefined') {
-    lenis = new Lenis({ duration: 1.05, smoothWheel: true });
+    lenis = new Lenis({
+      duration: 1.05,
+      smoothWheel: true,
+      prevent: (node) => Boolean(node.closest?.('#project-modal, #splash-gate'))
+    });
     lenisInstance = lenis;
     if (document.body.classList.contains('splash-locked')) {
       lenis.stop();
