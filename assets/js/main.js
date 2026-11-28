@@ -1,10 +1,10 @@
 // ============================================================================
-//  MAIN.JS — Rendering, Motion Graphics, Lazy Video & Web Audio Engine
+//  MAIN.JS — High-Tech Door Splash, 3D WebGL Vortex, Lazy Video & Felt Piano
 // ============================================================================
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ─── WEB AUDIO SYNTHESIS ENGINE (Permanent Felt Piano + Scroll Whoosh + Clicker) ──
+// ─── WEB AUDIO ENGINE (Permanent Felt Piano + Door Unlock + Whoosh + Clicker) ──
 const SoundFX = (() => {
   let ctx = null;
   let enabled = false;
@@ -13,7 +13,7 @@ const SoundFX = (() => {
   let customAudioEl = null;
   let lastWhooshAt = 0;
 
-  // Expressive E-minor neoclassical progression (Em9 -> Cmaj7 -> Gmaj7 -> Dadd9/F#)
+  // Expressive E-minor neoclassical progression (unchanged Felt Piano soundtrack)
   const CHORDS = [
     [164.81, 246.94, 293.66, 369.99, 392.00, 369.99],
     [130.81, 196.00, 246.94, 329.63, 392.00, 329.63],
@@ -144,6 +144,53 @@ const SoundFX = (() => {
     } catch (_) {}
   }
 
+  // High-tech latch release + pneumatic airlock glide when door opens
+  function playDoorUnlock() {
+    const audio = ensureContext();
+    if (!audio) return;
+    const now = audio.currentTime;
+
+    // 1. Metallic latch chime
+    const chime = audio.createOscillator();
+    const chimeGain = audio.createGain();
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(520, now);
+    chime.frequency.exponentialRampToValueAtTime(1040, now + 0.09);
+    chimeGain.gain.setValueAtTime(0.07, now);
+    chimeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    chime.connect(chimeGain);
+    chimeGain.connect(audio.destination);
+    chime.start(now);
+    chime.stop(now + 0.24);
+
+    // 2. Pneumatic airlock door sweep
+    const dur = 0.48;
+    const bufferSize = Math.floor(audio.sampleRate * dur);
+    const buffer = audio.createBuffer(1, bufferSize, audio.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+    const noise = audio.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audio.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(3.0, now);
+    filter.frequency.setValueAtTime(920, now + 0.05);
+    filter.frequency.exponentialRampToValueAtTime(160, now + dur);
+
+    const nGain = audio.createGain();
+    nGain.gain.setValueAtTime(0.0001, now);
+    nGain.gain.exponentialRampToValueAtTime(0.07, now + 0.08);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(audio.destination);
+    noise.start(now + 0.04);
+  }
+
   function playClick() {
     if (!enabled) return;
     const audio = ensureContext();
@@ -204,7 +251,7 @@ const SoundFX = (() => {
     noise.start(now);
   }
 
-  function setEnabled(nextState) {
+  function setEnabled(nextState, { delayMusicMs = 0, playDefaultClick = true } = {}) {
     enabled = nextState;
     const toggleBtn = document.getElementById('sound-toggle');
     const toggleLbl = document.getElementById('sound-label');
@@ -215,11 +262,15 @@ const SoundFX = (() => {
       toggleBtn.setAttribute('aria-pressed', String(enabled));
     }
     if (toggleLbl) toggleLbl.textContent = enabled ? 'Audio On' : 'Audio Off';
-    if (heroBtn) heroBtn.textContent = enabled ? 'Interactive Audio Active' : 'Enable Interactive Audio';
+    if (heroBtn) heroBtn.textContent = enabled ? 'Felt Piano Active' : 'Enable Felt Piano';
 
     if (enabled) {
-      startAmbientPad();
-      playClick();
+      if (playDefaultClick) playClick();
+      if (delayMusicMs > 0) {
+        setTimeout(() => { if (enabled) startAmbientPad(); }, delayMusicMs);
+      } else {
+        startAmbientPad();
+      }
     } else {
       stopAmbientPad();
     }
@@ -229,7 +280,7 @@ const SoundFX = (() => {
     return enabled;
   }
 
-  return { setEnabled, isEnabled, playClick, playWhoosh };
+  return { setEnabled, isEnabled, playClick, playWhoosh, playDoorUnlock };
 })();
 
 // ─── BOOTSTRAP ─────────────────────────────────────────────────────────────
@@ -251,7 +302,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initTypingEffect();
   initCustomCursor();
   initMagneticButtons();
-  initHeroCanvas();
+  initHeroWebGL();
   initScrollAndMotion();
   initLazyVideos();
 
@@ -300,9 +351,10 @@ function setHrefAll(sel, val) {
   document.querySelectorAll(sel).forEach(el => { el.href = val; });
 }
 
-// ─── SPLASH ENTRY GATE ─────────────────────────────────────────────────────
+// ─── HIGH-TECH DOOR SPLASH GATE ────────────────────────────────────────────
 function initSplashGate() {
   const gate = document.getElementById('splash-gate');
+  const lockTrigger = document.getElementById('splash-lock-trigger');
   const enterSound = document.getElementById('splash-enter-sound');
   const enterSilent = document.getElementById('splash-enter-silent');
   if (!gate) {
@@ -310,24 +362,27 @@ function initSplashGate() {
     return;
   }
 
-  function dismiss(withSound) {
-    if (gate.classList.contains('is-leaving')) return;
+  function unlockAndEnter(withSound) {
+    if (gate.classList.contains('is-opening')) return;
     if (withSound) {
-      SoundFX.setEnabled(true);
+      SoundFX.playDoorUnlock();
+      SoundFX.setEnabled(true, { delayMusicMs: 260, playDefaultClick: false });
     }
-    gate.classList.add('is-leaving');
+    gate.classList.add('is-opening');
     document.body.classList.remove('splash-locked');
 
     setTimeout(() => {
       gate.hidden = true;
-    }, prefersReducedMotion ? 10 : 560);
+    }, prefersReducedMotion ? 10 : 880);
   }
 
-  if (enterSound) enterSound.addEventListener('click', () => dismiss(true));
-  if (enterSilent) enterSilent.addEventListener('click', () => dismiss(false));
+  if (lockTrigger) lockTrigger.addEventListener('click', () => unlockAndEnter(true));
+  if (enterSound) enterSound.addEventListener('click', () => unlockAndEnter(true));
+  if (enterSilent) enterSilent.addEventListener('click', () => unlockAndEnter(false));
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !gate.hidden && !gate.classList.contains('is-leaving')) {
-      dismiss(false);
+    if (e.key === 'Escape' && !gate.hidden && !gate.classList.contains('is-opening')) {
+      unlockAndEnter(false);
     }
   });
 }
@@ -343,7 +398,7 @@ function initSoundControls() {
 
   document.addEventListener('click', (e) => {
     const target = e.target.closest('a, button, .project-card, [data-sfx="click"]');
-    if (!target || ['sound-toggle', 'hero-sound-nudge', 'splash-enter-sound', 'splash-enter-silent'].includes(target.id)) return;
+    if (!target || ['sound-toggle', 'hero-sound-nudge', 'splash-enter-sound', 'splash-enter-silent', 'splash-lock-trigger'].includes(target.id)) return;
     SoundFX.playClick();
   });
 }
@@ -405,22 +460,18 @@ function jarvisShowcaseHTML(p) {
 
   const linkHtml = p.github
     ? `<a href="${p.github}" target="_blank" rel="noopener" class="btn btn--primary btn--sm" data-stop-modal>GitHub ↗</a>`
-    : `<span class="badge badge--accent">${p.githubLabel || 'Private repo · Demo video'}</span>`;
+    : `<span class="badge badge--accent">${p.githubLabel || 'Private repo · Demo video placeholder'}</span>`;
 
   return `
     <article class="jarvis-hud project-card" data-id="${p.id}" data-category="${p.category}" data-search="${escapeAttr(searchBlob(p))}" tabindex="0" role="button" aria-label="Open case study for ${escapeAttr(p.title)}">
-      <span class="jarvis-hud__corner jarvis-hud__corner--tl" aria-hidden="true"></span>
-      <span class="jarvis-hud__corner jarvis-hud__corner--tr" aria-hidden="true"></span>
-      <span class="jarvis-hud__corner jarvis-hud__corner--bl" aria-hidden="true"></span>
-      <span class="jarvis-hud__corner jarvis-hud__corner--br" aria-hidden="true"></span>
-
+      <div class="jarvis-hud__hex" aria-hidden="true"></div>
       <div class="jarvis-media" data-media-wrap>
         ${media}
       </div>
 
       <div class="jarvis-body">
         <div class="jarvis-hud__top">
-          <span class="badge badge--accent">FLAGSHIP BUILD · ${p.year}</span>
+          <span class="badge badge--accent">// THE LAB · ${p.year}</span>
           <span class="badge badge--live">${p.category}</span>
           <span class="badge">${p.highlight}</span>
         </div>
@@ -441,7 +492,7 @@ function jarvisShowcaseHTML(p) {
 
         <div class="card__footer">
           <div class="card__links">${linkHtml}</div>
-          <span class="card__inspect">Click to inspect architecture →</span>
+          <span class="card__inspect">Inspect architecture →</span>
         </div>
       </div>
     </article>`;
@@ -566,7 +617,7 @@ function initLazyVideos() {
   videos.forEach(v => obs.observe(v));
 }
 
-// ─── FILTERS & SEARCH ──────────────────────────────────────────────────────
+// ─── REEL-STYLE FILTERS & SEARCH ───────────────────────────────────────────
 function initProjectSearchAndFilters() {
   const filterBar = document.getElementById('filter-bar');
   const searchInput = document.getElementById('project-search');
@@ -578,7 +629,7 @@ function initProjectSearchAndFilters() {
   let query = '';
 
   filterBar.innerHTML = categories.map((cat, idx) =>
-    `<button class="filter-btn ${idx === 0 ? 'is-active' : ''}" type="button" role="tab" aria-selected="${idx === 0}" data-filter="${cat}" data-sfx="click">${cat}</button>`
+    `<button class="filter-btn ${idx === 0 ? 'is-active' : ''}" type="button" role="tab" aria-selected="${idx === 0}" data-filter="${cat}" data-sfx="click">-&gt; ${cat.toUpperCase()}</button>`
   ).join('');
 
   function applyFilter() {
@@ -616,17 +667,15 @@ function initProjectSearchAndFilters() {
   }
 }
 
-// ─── CASE STUDY MODAL ──────────────────────────────────────────────────────
+// ─── NATIVE <dialog> CASE STUDY MODAL ──────────────────────────────────────
 function initModal() {
-  const modal = document.getElementById('project-modal');
+  const dialog = document.getElementById('project-modal');
   const content = document.getElementById('modal-content');
-  if (!modal || !content) return;
-  let lastTrigger = null;
+  if (!dialog || !content) return;
 
-  function openProject(id, trigger) {
+  function openProject(id) {
     const p = PROJECTS.find(item => String(item.id) === String(id));
     if (!p) return;
-    lastTrigger = trigger || document.activeElement;
 
     const links = [
       p.github
@@ -660,35 +709,36 @@ function initModal() {
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">${links}</div>
     `;
 
-    modal.hidden = false;
-    document.body.style.overflow = 'hidden';
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
+    }
   }
 
-  function closeModal() {
-    modal.hidden = true;
-    document.body.style.overflow = '';
-    if (lastTrigger && typeof lastTrigger.focus === 'function') {
-      lastTrigger.focus();
-    }
+  // Light-dismiss fallback for browsers without native closedby="any"
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
   }
 
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-stop-modal]')) return;
-    if (e.target.closest('[data-close-modal]')) {
-      closeModal();
-      return;
-    }
     const card = e.target.closest('.project-card');
-    if (card && !modal.contains(card)) {
-      openProject(card.dataset.id, card);
+    if (card && !dialog.contains(card)) {
+      openProject(card.dataset.id);
     }
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !modal.hidden) closeModal();
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('project-card')) {
       e.preventDefault();
-      openProject(e.target.dataset.id, e.target);
+      openProject(e.target.dataset.id);
     }
   });
 }
@@ -799,7 +849,7 @@ function initTypingEffect() {
   setTimeout(tick, 1800);
 }
 
-// ─── CUSTOM CURSOR & 3D CARD TILT ──────────────────────────────────────────
+// ─── CUSTOM CURSOR, 3D CARD TILT & MAGNETIC BUTTONS ────────────────────────
 function initCustomCursor() {
   if (prefersReducedMotion || window.matchMedia('(pointer: coarse)').matches) return;
   const ring = document.getElementById('cursor-ring');
@@ -840,9 +890,9 @@ function initCardTilt() {
       const y = e.clientY - rect.top;
       card.style.setProperty('--mx', `${x}px`);
       card.style.setProperty('--my', `${y}px`);
-      const rx = ((y / rect.height) - 0.5) * -5;
-      const ry = ((x / rect.width) - 0.5) * 5;
-      card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-4px)`;
+      const rx = ((y / rect.height) - 0.5) * -6;
+      const ry = ((x / rect.width) - 0.5) * 6;
+      card.style.transform = `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-4px)`;
     });
     card.addEventListener('mouseleave', () => {
       card.style.transform = '';
@@ -855,8 +905,8 @@ function initMagneticButtons() {
   document.querySelectorAll('.magnetic').forEach(btn => {
     btn.addEventListener('mousemove', (e) => {
       const rect = btn.getBoundingClientRect();
-      const dx = (e.clientX - rect.left - rect.width / 2) * 0.22;
-      const dy = (e.clientY - rect.top - rect.height / 2) * 0.22;
+      const dx = (e.clientX - rect.left - rect.width / 2) * 0.2;
+      const dy = (e.clientY - rect.top - rect.height / 2) * 0.2;
       btn.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
     });
     btn.addEventListener('mouseleave', () => {
@@ -865,114 +915,148 @@ function initMagneticButtons() {
   });
 }
 
-// ─── KINETIC HERO DATA-MESH CANVAS ─────────────────────────────────────────
-function initHeroCanvas() {
-  const canvas = document.getElementById('hero-canvas');
-  if (!canvas || prefersReducedMotion) return;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+// ─── 3D WEBGL HERO VORTEX & REFRACTIVE ORBITAL RIBBONS (Three.js) ──────────
+function initHeroWebGL() {
+  const canvas = document.getElementById('hero-webgl');
+  if (!canvas || prefersReducedMotion || typeof THREE === 'undefined') return;
 
-  let w = 0, h = 0, nodes = [];
-  const mouse = { x: -9999, y: -9999 };
-  const isSmall = window.innerWidth < 768;
-  const NODE_COUNT = isSmall ? 34 : 68;
-
-  function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+  } catch (_) {
+    return;
   }
 
-  function seed() {
-    nodes = Array.from({ length: NODE_COUNT }, () => ({
-      x: Math.random() * w,
-      y: Math.random() * h,
-      vx: (Math.random() - 0.5) * 0.55,
-      vy: (Math.random() - 0.5) * 0.55,
-      r: Math.random() * 1.8 + 1.1
-    }));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(52, canvas.clientWidth / Math.max(1, canvas.clientHeight), 0.1, 100);
+  camera.position.z = 11.5;
+
+  function setSize() {
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(1, h);
+    camera.updateProjectionMatrix();
+  }
+  setSize();
+
+  // Soft radial glow sprite generated locally
+  const spriteCanvas = document.createElement('canvas');
+  spriteCanvas.width = 64;
+  spriteCanvas.height = 64;
+  const sCtx = spriteCanvas.getContext('2d');
+  const grad = sCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.65)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  sCtx.fillStyle = grad;
+  sCtx.fillRect(0, 0, 64, 64);
+  const spriteTex = new THREE.CanvasTexture(spriteCanvas);
+
+  // Swirling Particle Vortex (Gold/Amber + Cyan + Iridescent Violet)
+  const isMobile = window.innerWidth < 768;
+  const count = isMobile ? 1200 : 2400;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const palette = [
+    new THREE.Color('#f59e0b'),
+    new THREE.Color('#38bdf8'),
+    new THREE.Color('#a855f7'),
+    new THREE.Color('#fef3c7')
+  ];
+
+  for (let i = 0; i < count; i++) {
+    const radius = 2.0 + Math.random() * 8.5;
+    const angle = Math.random() * Math.PI * 2;
+    const spreadY = (Math.random() - 0.5) * 6.5;
+    positions[i * 3] = Math.cos(angle) * radius;
+    positions[i * 3 + 1] = spreadY;
+    positions[i * 3 + 2] = Math.sin(angle) * radius - 2.0;
+
+    const c = palette[i % palette.length];
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
   }
 
+  const pGeom = new THREE.BufferGeometry();
+  pGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  pGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  const pMat = new THREE.PointsMaterial({
+    size: isMobile ? 0.14 : 0.12,
+    map: spriteTex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const vortex = new THREE.Points(pGeom, pMat);
+  scene.add(vortex);
+
+  // Crossing Refractive Orbital Ribbons + Central Torus Ring
+  const sculpture = new THREE.Group();
+  sculpture.position.set(1.8, 0.3, -1.2);
+
+  const ringMat1 = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.22 });
+  const ringMat2 = new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true, transparent: true, opacity: 0.2 });
+
+  const torusA = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.08, 16, 84), ringMat1);
+  torusA.rotation.x = Math.PI * 0.35;
+  const torusB = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.05, 12, 84), ringMat2);
+  torusB.rotation.y = Math.PI * 0.4;
+  const knot = new THREE.Mesh(
+    new THREE.TorusKnotGeometry(1.15, 0.28, 90, 18),
+    new THREE.MeshBasicMaterial({ color: 0xa855f7, wireframe: true, transparent: true, opacity: 0.16 })
+  );
+
+  sculpture.add(torusA, torusB, knot);
+  scene.add(sculpture);
+
+  let targetX = 0, targetY = 0;
   window.addEventListener('mousemove', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    mouse.x = e.clientX - rect.left;
-    mouse.y = e.clientY - rect.top;
+    targetX = (e.clientX / window.innerWidth - 0.5) * 1.4;
+    targetY = (e.clientY / window.innerHeight - 0.5) * -1.0;
   }, { passive: true });
 
-  window.addEventListener('resize', () => {
-    resize();
-    seed();
-  });
+  window.addEventListener('resize', setSize);
 
-  resize();
-  seed();
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    if (document.hidden || window.scrollY > window.innerHeight * 1.35) return;
 
-  function draw() {
-    if (document.hidden || window.scrollY > h * 1.2) {
-      requestAnimationFrame(draw);
-      return;
-    }
+    const t = clock.getElapsedTime();
+    vortex.rotation.y = t * 0.065;
+    vortex.rotation.x = Math.sin(t * 0.15) * 0.08;
 
-    ctx.clearRect(0, 0, w, h);
-    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    const nodeColor = isLight ? 'rgba(2, 132, 199, 0.7)' : 'rgba(0, 229, 255, 0.75)';
+    sculpture.rotation.y += (targetX - sculpture.rotation.y) * 0.04;
+    sculpture.rotation.x += (targetY - sculpture.rotation.x) * 0.04;
+    torusA.rotation.z = t * 0.18;
+    torusB.rotation.z = -t * 0.14;
+    knot.rotation.x = t * 0.22;
+    knot.rotation.y = t * 0.16;
 
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i];
-      a.x += a.vx;
-      a.y += a.vy;
-      if (a.x < 0 || a.x > w) a.vx *= -1;
-      if (a.y < 0 || a.y > h) a.vy *= -1;
-
-      const dxm = a.x - mouse.x;
-      const dym = a.y - mouse.y;
-      const distM = Math.hypot(dxm, dym);
-      if (distM < 140 && distM > 1) {
-        a.x += (dxm / distM) * 0.85;
-        a.y += (dym / distM) * 0.85;
-      }
-
-      for (let j = i + 1; j < nodes.length; j++) {
-        const b = nodes[j];
-        const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (dist < 135) {
-          const alpha = (1 - dist / 135) * (isLight ? 0.2 : 0.28);
-          ctx.strokeStyle = isLight ? `rgba(2, 132, 199, ${alpha})` : `rgba(0, 229, 255, ${alpha})`;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.stroke();
-        }
-      }
-
-      ctx.fillStyle = nodeColor;
-      ctx.beginPath();
-      ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    requestAnimationFrame(draw);
+    renderer.render(scene, camera);
   }
-  requestAnimationFrame(draw);
+  animate();
 }
 
 // ─── LENIS + GSAP SCROLL CHOREOGRAPHY + COUNTERS ───────────────────────────
 function initScrollAndMotion() {
   const header = document.getElementById('site-header');
-  const progress = document.getElementById('scroll-progress');
+  const railFill = document.getElementById('scroll-rail-fill');
   const navLinks = document.querySelectorAll('.nav__link');
   const sections = document.querySelectorAll('main section[id]');
 
   function updateChrome(scrollY) {
     if (header) header.classList.toggle('is-scrolled', scrollY > 36);
-    if (progress) {
+    if (railFill) {
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
       const pct = maxScroll > 0 ? Math.min(100, (scrollY / maxScroll) * 100) : 0;
-      progress.style.width = `${pct}%`;
+      railFill.style.height = `${pct}%`;
     }
   }
 
@@ -999,7 +1083,6 @@ function initScrollAndMotion() {
     return;
   }
 
-  // Smooth scrolling via Lenis
   let lenis = null;
   if (typeof Lenis !== 'undefined') {
     lenis = new Lenis({ duration: 1.05, smoothWheel: true });
@@ -1027,37 +1110,25 @@ function initScrollAndMotion() {
     window.addEventListener('scroll', () => updateChrome(window.scrollY), { passive: true });
   }
 
-  // GSAP Hero & Scroll Reveals + Counter Animation
-  if (typeof gsap !== 'undefined') {
-    if (typeof ScrollTrigger !== 'undefined') gsap.registerPlugin(ScrollTrigger);
+  if (typeof gsap !== 'undefined' && typeof ScrollTrigger !== 'undefined') {
+    gsap.registerPlugin(ScrollTrigger);
 
-    gsap.from('.hero__meta-row, .hero__headline .reveal-line, .hero__role-bar, .hero__lead, .hero__actions, .hero__telemetry', {
-      y: 26,
-      opacity: 0,
-      duration: 0.72,
-      stagger: 0.08,
-      ease: 'power3.out',
-      clearProps: 'transform,opacity'
+    gsap.utils.toArray('.impact-card, .jarvis-hud, .project-card, .service-card, .exp-card, .skill-group, .contact-card').forEach(el => {
+      gsap.from(el, {
+        y: 24,
+        opacity: 0,
+        duration: 0.62,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: el,
+          start: 'top 88%',
+          once: true
+        }
+      });
     });
 
-    if (typeof ScrollTrigger !== 'undefined') {
-      gsap.utils.toArray('.impact-card, .jarvis-hud, .project-card, .service-card, .exp-card, .skill-group, .contact-card').forEach(el => {
-        gsap.from(el, {
-          y: 28,
-          opacity: 0,
-          duration: 0.6,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: {
-            trigger: el,
-            start: 'top 88%',
-            once: true
-          }
-        });
-      });
-
-      animateCounters();
-    }
+    animateCounters();
   }
 }
 
